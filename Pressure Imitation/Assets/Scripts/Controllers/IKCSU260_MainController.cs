@@ -683,7 +683,36 @@ public class IKCSU260_MainController : MonoBehaviour
     }
 
     private void HandleMinusButton() { /* ... */ }
-    private void HandleShiftButton() { /* ... */ }
+
+    private void HandleShiftButton()
+    {
+        if (!isEditingRange && !isEditingNumber)
+            return;
+
+        if (!string.IsNullOrEmpty(currentInput))
+        {
+            // Откидываем один разряд
+            currentInput = currentInput.Substring(0, currentInput.Length - 1);
+        }
+
+        // Если всё стерли – показываем 0
+        string displayValue = string.IsNullOrEmpty(currentInput) ? "0" : currentInput;
+
+        if (isEditingRange)
+        {
+            // Меню "Пределы диапазона"
+            displayManager.DisplayText(
+                $"Пределы диапазона\n\n{displayValue}",
+                false,
+                false
+            );
+        }
+        else if (isEditingNumber)
+        {
+            // Общий ввод числа
+            displayManager.DisplayText(displayValue, false, false);
+        }
+    }
 
     private void CompleteNumberEditing() { /* ... */ }
 

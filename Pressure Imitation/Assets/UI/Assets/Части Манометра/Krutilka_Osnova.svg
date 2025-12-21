@@ -1,0 +1,15 @@
+<svg width="30" height="30" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<path d="M15 0.5C23.0129 0.5 29.5 6.92896 29.5 14.8486C29.4999 22.7682 23.0129 29.1973 15 29.1973C6.98712 29.1973 0.500081 22.7682 0.5 14.8486C0.5 6.92896 6.98707 0.5 15 0.5Z" fill="#CECECE"/>
+<path d="M15 0.5C23.0129 0.5 29.5 6.92896 29.5 14.8486C29.4999 22.7682 23.0129 29.1973 15 29.1973C6.98712 29.1973 0.500081 22.7682 0.5 14.8486C0.5 6.92896 6.98707 0.5 15 0.5Z" fill="url(#pattern0_305_7)" fill-opacity="0.75"/>
+<path d="M15 0.5C23.0129 0.5 29.5 6.92896 29.5 14.8486C29.4999 22.7682 23.0129 29.1973 15 29.1973C6.98712 29.1973 0.500081 22.7682 0.5 14.8486C0.5 6.92896 6.98707 0.5 15 0.5Z" stroke="black"/>
+<path d="M15 13.3687C15.8331 13.3687 16.4998 14.0358 16.5 14.8481C16.5 15.6606 15.8332 16.3286 15 16.3286C14.1668 16.3286 13.5 15.6606 13.5 14.8481C13.5002 14.0358 14.1669 13.3687 15 13.3687Z" fill="#CECECE" stroke="black"/>
+<defs>
+<pattern id="pattern0_305_7" patternUnits="userSpaceOnUse" patternTransform="matrix(1.914 0 0 317.724 14.7 -10.0515)" preserveAspectRatio="none" viewBox="0 0 9.57 1588.62" width="1" height="1">
+<use xlink:href="#pattern0_305_7_inner" transform="translate(-9.57 0)"/>
+<g id="pattern0_305_7_inner">
+<rect y="249" width="249" height="3" transform="rotate(-90 0 249)" fill="#2D2B2B"/>
+</g>
+<use xlink:href="#pattern0_305_7_inner" transform="translate(-4.785 794.31)"/>
+<use xlink:href="#pattern0_305_7_inner" transform="translate(4.785 794.31)"/>
+</pattern></defs>
+</svg>

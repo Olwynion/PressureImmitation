@@ -1,0 +1,48 @@
+<svg width="99" height="269" viewBox="0 0 99 269" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path fill-rule="evenodd" clip-rule="evenodd" d="M61 48.5V31.5L62 30.5V24.5L61 23V21L63 19.5V10L64 8.5V0.5H65V8.5L66 10V19.5L68 21V23L66.5 24.5V30.5L68 31.5V48.5H64.5H61Z" fill="#252424"/>
+<path d="M60 48.5V56H64.5V48.5H61H60Z" fill="#7C7E83"/>
+<path d="M69 56V48.5H68H64.5V56H69Z" fill="#7C7E83"/>
+<path d="M96.5 57C93.6667 59.6316 87.9 64.9934 87.5 65.3882L88 131.5L96.5 123.612V57Z" fill="#474747"/>
+<path d="M11.5 139H78.5V268H11.5V139Z" fill="#474747"/>
+<path d="M87.5 260.578V134.5L78.5 139.444L79 267L87.5 260.578Z" fill="#474747"/>
+<path d="M0.5 65H87.5V133H0.5V65Z" fill="#474747"/>
+<path d="M9 137.5L12 139.5H78.5L87.5 134.5L86.5 132.5L78.5 136H11L9 137.5Z" fill="#121212"/>
+<path d="M11 136V133H78H85.5L78 136H11Z" fill="#2D2C2C"/>
+<path d="M11.5002 56.5C8.00022 58.8333 1.65684 63.6 1.25684 64H88.0002L95.7815 56.5H11.5002Z" fill="#AEA8A8"/>
+<path d="M26.5 57H14.5C13.7 56.6 13.5 55.8333 13.5 55.5V51H28.5V55.5C27.3 57.1 26.6667 57.1667 26.5 57Z" fill="#252424"/>
+<path d="M46.5 57H34.5C33.7 56.6 33.5 55.8333 33.5 55.5V51H48.5V55.5C47.3 57.1 46.6667 57.1667 46.5 57Z" fill="#252424"/>
+<path d="M82.5 57H70.5C69.7 56.6 69.5 55.8333 69.5 55.5V51H84.5V55.5C83.3 57.1 82.6667 57.1667 82.5 57Z" fill="#252424"/>
+<path d="M15 60.5V57.5H26.5V60.5H15Z" fill="#F9F9FA"/>
+<path d="M35 61V58H46V61H35Z" fill="#F9F9FA"/>
+<path d="M71.5 61V58H82.5V61H71.5Z" fill="#F9F9FA"/>
+<path d="M72 50V35.5H73V33L74 30.5H80.5L81.5 33V35.5H82.5V50H72Z" fill="#D9D9D9"/>
+<path d="M64.5 48.5V56M64.5 48.5H61M64.5 48.5H68M64.5 56H69V48.5H68M64.5 56H60V48.5H61M61 48.5V31.5M61 31.5L62 30.5M61 31.5H67.5M62 30.5V24.5M62 30.5H66.5M62 24.5L61 23V21L63 19.5M62 24.5H66.5M63 19.5H66M63 19.5V10L64 8.5V0.5H65V8.5L66 10V19.5M66 19.5L68 21V23L66.5 24.5M66.5 24.5V30.5M66.5 30.5L68 31.5V48.5M87.5 134.5V260.578L79 267L78.5 139.444L87.5 134.5ZM87.5 134.5L78.5 139.5H12L9 137.5L11 136M87.5 134.5L86.5 132.5L78.5 136H11M11 136V133H78M11 136H78M78 136L85.5 133H78M78 136V133M73 35.5V33M73 35.5H72V50H82.5V35.5H81.5M73 35.5H81.5M73 33L74 30.5H80.5L81.5 33M73 33H81.5M81.5 33V35.5M87.5 65.3882C87.9 64.9934 93.6667 59.6316 96.5 57V123.612L88 131.5L87.5 65.3882ZM11.5 139H78.5V268H11.5V139ZM0.5 65H87.5V133H0.5V65ZM1.25684 64C1.65684 63.6 8.00022 58.8333 11.5002 56.5H95.7815L88.0002 64H1.25684ZM14.5 57H26.5C26.6667 57.1667 27.3 57.1 28.5 55.5V51H13.5V55.5C13.5 55.8333 13.7 56.6 14.5 57ZM34.5 57H46.5C46.6667 57.1667 47.3 57.1 48.5 55.5V51H33.5V55.5C33.5 55.8333 33.7 56.6 34.5 57ZM70.5 57H82.5C82.6667 57.1667 83.3 57.1 84.5 55.5V51H69.5V55.5C69.5 55.8333 69.7 56.6 70.5 57ZM15 57.5V60.5H26.5V57.5H15ZM35 58V61H46V58H35ZM71.5 58V61H82.5V58H71.5Z" stroke="black"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M8 70.5H1.5V69H88.5L96.5 61.5V63L88.5 70.5H82H8ZM82 129H8H1.5V131H88.5L98 125.5V124L88.5 129H82Z" fill="black"/>
+<path d="M8 129V70.5M8 129H82M8 129H1.5V131H88.5L98 125.5V124L88.5 129M8 70.5H82M8 70.5C6.16667 70.5 2.3 70.5 1.5 70.5M8 70.5H1.5M82 70.5V129M82 70.5C82.8 70.5 86.6667 70.5 88.5 70.5M82 70.5H88.5M82 129H88.5M1.5 70.5V69H88.5L96.5 61.5V63L88.5 70.5M88.5 70.5V129" stroke="black"/>
+<rect x="16" y="78.5" width="58" height="31" rx="3.5" fill="#BDFFBD" stroke="#C8C8C8"/>
+<rect x="18" y="141.5" width="55" height="120" rx="4.5" fill="#B7B7B7" stroke="#AFAFAF"/>
+<path d="M21 214C21.9295 214 32.9161 214 45 214M45 214C53.7168 214 63.0045 214 69.5 214H45ZM45 214V246M45 246H21M45 246H69M21 161H69" stroke="#848484"/>
+<path d="M78 262.5H11V265H79L87.5 258.5V256L78 262.5Z" fill="black" stroke="black"/>
+<rect x="20" y="144.5" width="15" height="12" rx="2.5" fill="#191AFC" stroke="white"/>
+<rect x="20" y="217.5" width="21" height="11" rx="2.5" fill="#191AFC" stroke="white"/>
+<rect x="47" y="239.5" width="21" height="11" rx="2.5" transform="rotate(-90 47 239.5)" fill="#191AFC" stroke="white"/>
+<rect x="20" y="230.5" width="21" height="11" rx="2.5" fill="#191AFC" stroke="white"/>
+<rect x="21" y="248.5" width="14" height="11" rx="2.5" fill="#191AFC" stroke="white"/>
+<rect x="39" y="248.5" width="14" height="11" rx="2.5" fill="#191AFC" stroke="white"/>
+<rect x="56" y="248.5" width="14" height="11" rx="2.5" fill="#191AFC" stroke="white"/>
+<rect x="20" y="164.5" width="15" height="10" rx="2.5" fill="white" stroke="white"/>
+<rect x="20" y="176.5" width="15" height="10" rx="2.5" fill="white" stroke="white"/>
+<rect x="20" y="188.5" width="15" height="10" rx="2.5" fill="white" stroke="white"/>
+<rect x="20" y="200.5" width="15" height="10" rx="2.5" fill="white" stroke="white"/>
+<rect x="37" y="200.5" width="15" height="10" rx="2.5" fill="white" stroke="white"/>
+<rect x="37" y="188.5" width="15" height="10" rx="2.5" fill="white" stroke="white"/>
+<rect x="37" y="176.5" width="15" height="10" rx="2.5" fill="white" stroke="white"/>
+<rect x="37" y="164.5" width="15" height="10" rx="2.5" fill="white" stroke="white"/>
+<rect x="54" y="164.5" width="15" height="10" rx="2.5" fill="white" stroke="white"/>
+<rect x="54" y="176.5" width="15" height="10" rx="2.5" fill="white" stroke="white"/>
+<rect x="54" y="188.5" width="15" height="10" rx="2.5" fill="white" stroke="white"/>
+<rect x="38" y="144.5" width="15" height="12" rx="2.5" fill="#191AFC" stroke="white"/>
+<rect x="55" y="144.5" width="15" height="12" rx="2.5" fill="#191AFC" stroke="white"/>
+<path d="M60 225.5L64.5 218.5L69 225.5H60Z" fill="#191AFC" stroke="white"/>
+<path d="M64.5 239.5L60 232.5H69L64.5 239.5Z" fill="#191AFC" stroke="white"/>
+</svg>

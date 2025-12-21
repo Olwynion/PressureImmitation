@@ -485,6 +485,7 @@ public class IKCSU260_MainController : MonoBehaviour
         UpdateCalibrationDisplay();
     }
     
+    // IKCSU260_MainController.cs
     private void UpdateCalibrationDisplay()
     {
         var calData = menuSystem.GetCalibrationData();
@@ -513,18 +514,24 @@ public class IKCSU260_MainController : MonoBehaviour
         int total = calData.calibrationPoints.Count;
 
         // 1) Эталонное фактическое давление (МПа -> refSensorUnit)
-        float rawPressure   = pressureMeasurement.CurrentPressure;                 // МПа
-        float refPressure   = pressureMeasurement.ConvertPressure(rawPressure, pressureMeasurement.BaseUnit, calData.refSensorUnit);
-        string refStr       = refPressure.ToString("F4");
+        float rawPressure = pressureMeasurement.CurrentPressure; // МПа
+        float refPressure = pressureMeasurement.ConvertPressure(
+            rawPressure,
+            pressureMeasurement.BaseUnit,
+            calData.refSensorUnit
+        );
+        string refStr = refPressure.ToString("F4");
 
-        // 2) Целевая точка по эталону (Рэт.зад) — targetPressure в единицах эталона
-        // targetPressure хранится в единицах поверяемого диапазона (обычно кгс/см²),
-        // поэтому приводим её к refSensorUnit:
-        float targetRef = pressureMeasurement.ConvertPressure(pt.targetPressure, calData.testSensorUnit, calData.refSensorUnit);
+        // 2) Целевая точка по эталону (Рэт. зад.) – targetPressure в единицах эталона
+        float targetRef = pressureMeasurement.ConvertPressure(
+            pt.targetPressure,
+            calData.testSensorUnit,
+            calData.refSensorUnit
+        );
         string targetRefStr = targetRef.ToString("F3");
 
         // 3) Измеренный ток поверяемого датчика
-        float measuredCurrent = pressureMeasurement.CurrentCurrent;               // мА
+        float measuredCurrent = pressureMeasurement.CurrentCurrent; // мА
         string curStr = measuredCurrent.ToString("F2");
 
         // 4) Давление поверяемого датчика Pизм (из тока, в testSensorUnit)
@@ -540,16 +547,17 @@ public class IKCSU260_MainController : MonoBehaviour
         }
         string pMeasStr = pMeas.ToString("F4");
 
-        // 5) Погрешность, % диапазона
-        float refInTestUnits = pressureMeasurement.ConvertPressure(refPressure, calData.refSensorUnit, calData.testSensorUnit);
-        float absErr   = Mathf.Abs(pMeas - refInTestUnits);
+        // 5) Погрешность, % диапазона — ОТ ЗАДАНИЯ ТОЧКИ, а не от Рэт. факта
+        // pt.targetPressure уже в единицах ПД (testSensorUnit)
+        float pSet = pt.targetPressure;          // Pзад в ед. ПД
+        float absErr    = Mathf.Abs(pMeas - pSet);
         float errPercent = (pSpan > 0.0001f) ? (absErr / pSpan * 100f) : 0f;
-        string errStr  = errPercent.ToString("F2");
+        string errStr   = errPercent.ToString("F2");
 
         string text =
             $"Поверка ЭПД ({direction})\n" +
             $"Точка {step}/{total}\n\n" +
-            $"Рэт. зад.: {targetRefStr} {calData.refSensorUnit}\n" +  // ЦЕЛЬ: сколько надо накачать
+            $"Рэт. зад.: {targetRefStr} {calData.refSensorUnit}\n" +
             $"Рэт. факт: {refStr} {calData.refSensorUnit}\n" +
             $"Iизм:      {curStr} мА\n" +
             $"Pизм:      {pMeasStr} {calData.testSensorUnit}\n" +
@@ -587,6 +595,7 @@ public class IKCSU260_MainController : MonoBehaviour
 
     // IKCSU260_MainController.cs
     // Снятие точки поверки (Enter / "Записать показания")
+    // IKCSU260_MainController.cs
     private void RecordCalibrationPoint()
     {
         var calData = menuSystem.GetCalibrationData();
@@ -596,35 +605,38 @@ public class IKCSU260_MainController : MonoBehaviour
 
         var pt = calData.calibrationPoints[calData.currentCalibrationStep];
 
-        // 1. Эталон по методике: ЗАДАННОЕ давление точки в единицах ПД
-        // (то, что потом идёт в колонку "Zad")
-        float referenceValue = pt.targetPressure;
+        // Берём те же величины, что на экране
+        float rawPressure   = pressureMeasurement.CurrentPressure;          // МПа
+        float refPressure   = pressureMeasurement.ConvertPressure(
+            rawPressure,
+            pressureMeasurement.BaseUnit,
+            calData.refSensorUnit
+        );
 
-        // 2. Фактическое давление эталона (стенд) в единицах ПД –
-        // это нужно только для эмулятора, а в протокол не пишем
-        float rawPressureMPa = pressureMeasurement.GetCurrentPressure(); // МПа
-        float refFactInTestUnits = pressureMeasurement.ConvertPressure(
-            rawPressureMPa,
-            "МПа",
+        float pLower = calData.lowerLimit;
+        float pUpper = calData.upperLimit;
+        float pSpan  = pUpper - pLower;
+
+        float measuredCurrent = pressureMeasurement.CurrentCurrent;         // мА
+
+        float pMeas = pLower;
+        if (calData.outputSignal == "4-20 мА")
+        {
+            float k = Mathf.Clamp01((measuredCurrent - 4f) / 16f);
+            pMeas = pLower + pSpan * k;
+        }
+
+        // Эталон в единицах ПД (для протокола)
+        float refInTestUnits = pressureMeasurement.ConvertPressure(
+            refPressure,
+            calData.refSensorUnit,
             calData.testSensorUnit
         );
 
-        // 3. Давление поверяемого ПД из эмулятора при фактическом давлении стенда
-        float testValue = referenceValue; // по умолчанию равен Зад
-        if (testSensorEmulator != null)
-        {
-            bool isForwardDirection = !pt.forwardCompleted;
-            testValue = testSensorEmulator.GetTestSensorReading(
-                refFactInTestUnits,          // действительно поданное на ПД
-                calData.testSensorUnit,
-                isForwardDirection
-            );
-        }
+        // Сохраняем в точку ЧЁТКО то, что сейчас видим
+        menuSystem.SetCalibrationValue(refInTestUnits, pMeas);
 
-        // 4. Записываем в CalibrationPoint (всё в единицах ПД)
-        menuSystem.SetCalibrationValue(referenceValue, testValue);
-
-        // SetCalibrationValue двигает currentCalibrationStep и считает variation/relativeError
+        // Обновляем экран (перейдёт к след. точке или на обратный ход)
         UpdateCalibrationDisplay();
     }
 

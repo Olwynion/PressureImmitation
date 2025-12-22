@@ -169,7 +169,19 @@ public class IKCSU260_MenuSystem : MonoBehaviour
         var pressureMeasurementNode = new MenuNode("Давление", "Давление");
         
         // При выборе "Давление" просто логируем, переход делает контроллер
-        pressureMeasurementNode.onSelect = () => Debug.Log("Запуск измерения давления");
+        pressureMeasurementNode.onSelect = () => 
+        {
+            // Ищем контроллер на сцене и просим его запустить режим измерения
+            var controller = FindObjectOfType<IKCSU260_MainController>();
+            if (controller != null)
+            {
+                controller.StartPressureMeasurement();
+            }
+            else
+            {
+                Debug.LogError("IKCSU260_MainController не найден!");
+            }
+        };
 
         measurement.AddChild(tcMeasurement);
         measurement.AddChild(tpMeasurement);
@@ -196,30 +208,21 @@ public class IKCSU260_MenuSystem : MonoBehaviour
         var refMPa = new MenuNode("МПа", "МПа");
         refMPa.onSelect = () => {
             calibrationData.refSensorUnit = "МПа";
-            // Сразу переключаем прибор
-            var pm = FindObjectOfType<PressureMeasurement>();
-            if (pm != null) pm.SetUnit("МПа");
         };
 
         var refKgfCm2 = new MenuNode("кгс/см²", "кгс/см²");
         refKgfCm2.onSelect = () => {
             calibrationData.refSensorUnit = "кгс/см²";
-            var pm = FindObjectOfType<PressureMeasurement>();
-            if (pm != null) pm.SetUnit("кгс/см²");
         };
 
         var refPsi = new MenuNode("psi", "psi");
         refPsi.onSelect = () => {
             calibrationData.refSensorUnit = "psi";
-            var pm = FindObjectOfType<PressureMeasurement>();
-            if (pm != null) pm.SetUnit("psi");
         };
 
         var refBar = new MenuNode("bar", "bar");
         refBar.onSelect = () => {
             calibrationData.refSensorUnit = "bar";
-            var pm = FindObjectOfType<PressureMeasurement>();
-            if (pm != null) pm.SetUnit("bar");
         };
 
         refSensorUnits.AddChild(refMPa);

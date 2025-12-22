@@ -359,7 +359,7 @@ public class IKCSU260_MainController : MonoBehaviour
 
     // --- Режимы работы ---
 
-    private void StartPressureMeasurement()
+    internal void StartPressureMeasurement()
     {
         currentState = AppState.Measurement;
         pressureMeasurement.StartMeasurement();

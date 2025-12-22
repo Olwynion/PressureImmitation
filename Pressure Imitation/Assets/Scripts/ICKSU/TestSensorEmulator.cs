@@ -8,30 +8,58 @@ public class TestSensorEmulator : MonoBehaviour
     [SerializeField] private float noiseLevel = 0.01f; // Уровень шума
     
     [Header("Калибровочные коэффициенты")]
-    [SerializeField] private float gainError = 1.02f; // Ошибка усиления 2%
+    [SerializeField] private float gainError = 1.02f; // Ошибка усиления
     [SerializeField] private float offsetError = 0.05f; // Смещение нуля
     
     private float lastPressure = 0f;
     private bool isRising = true;
     
+    // Новое поле: разрешение на генерацию шума
+    private bool _isNoiseEnabled = true;
+    
+    // --- ПУБЛИЧНЫЕ МЕТОДЫ ---
+
+    // Управление шумом извне (MainController будет включать его только при накачке)
+    public void SetNoiseEnabled(bool enabled)
+    {
+        _isNoiseEnabled = enabled;
+    }
+
     // Метод для получения показаний поверяемого датчика
     public float GetTestSensorReading(float referencePressure, string unit, bool isForwardDirection)
     {
-        // Базовое значение с ошибкой усиления и смещения
+        // 1. Базовое значение с систематическими ошибками
         float baseValue = referencePressure * gainError + offsetError;
         
-        // Добавляем гистерезис в зависимости от направления
-        float hysteresisEffect = isRising == isForwardDirection ? 0f : hysteresis;
+        // 2. Детекция резкого изменения (сброс клапаном)
+        // Если давление скакнуло более чем на 0.05 за кадр — это сброс
+        float delta = Mathf.Abs(referencePressure - lastPressure);
+        bool isRapidChange = delta > 0.05f;
+
+        // 3. Расчет гистерезиса
+        float hysteresisEffect = 0f;
         
-        // Добавляем случайный шум
-        float noise = Random.Range(-noiseLevel, noiseLevel);
+        // Если это не резкий сброс И мы идем назад (обратный ход поверки)
+        // То мембрана "запаздывает", показывая чуть больше
+        if (!isRapidChange && !isForwardDirection)
+        {
+            hysteresisEffect = hysteresis;
+        }
         
-        // Итоговое значение
+        // 4. Добавляем случайный шум (если разрешено и нет резкого сброса)
+        float noise = 0f;
+        if (_isNoiseEnabled && !isRapidChange)
+        {
+            noise = Random.Range(-noiseLevel, noiseLevel);
+        }
+        
+        // 5. Итоговое значение
         float result = baseValue + hysteresisEffect + noise;
         
-        // Запоминаем последнее давление для гистерезиса
+        // Обновляем память (для дельты в следующем кадре)
         if (referencePressure > lastPressure) isRising = true;
         else if (referencePressure < lastPressure) isRising = false;
+        
         lastPressure = referencePressure;
         
         return Mathf.Max(0f, result);

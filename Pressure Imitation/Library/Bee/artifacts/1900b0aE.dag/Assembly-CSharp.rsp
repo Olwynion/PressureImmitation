@@ -387,16 +387,16 @@
 -analyzer:"C:/Program Files/Unity 2023.2.20f1/Editor/Data/Tools/Unity.SourceGenerators/Unity.UIToolkit.SourceGenerator.dll"
 "Assets/Image.cs"
 "Assets/Scripts/Controllers/IKCSU260Controller.cs"
-"Assets/Scripts/Controllers/IKCSU260_MainController.cs"
 "Assets/Scripts/Controllers/PressureController.cs"
 "Assets/Scripts/Controllers/ValueManager.cs"
 "Assets/Scripts/Controllers/ValveController.cs"
-"Assets/Scripts/ICKSU/IKCSU260_DisplayManager.cs"
-"Assets/Scripts/ICKSU/IKCSU260_InputHandler.cs"
-"Assets/Scripts/ICKSU/IKCSU260_MenuSystem.cs"
+"Assets/Scripts/Display/IKCSU260_DisplayManager.cs"
 "Assets/Scripts/ICKSU/PressureDataBridge.cs"
 "Assets/Scripts/ICKSU/PressureMeasurement.cs"
-"Assets/Scripts/ICKSU/TestSensorEmulator.cs"
+"Assets/Scripts/Input/IKCSU260_InputHandler.cs"
+"Assets/Scripts/MainController/IKCSU260_MainController.cs"
+"Assets/Scripts/Menu/IKCSU260_MenuSystem.cs"
+"Assets/Scripts/TestSensor/TestSensorEmulator.cs"
 -langversion:9.0
 
 /deterministic

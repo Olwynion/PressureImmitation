@@ -2644,8 +2644,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   numberText: {fileID: 445727126}
   pressureBridge: {fileID: 0}
-  minIncrease: 0.8
-  maxIncrease: 5
+  minIncrease: 0.2
+  maxIncrease: 2
   animationDuration: 0.5
   valve1: {fileID: 366179134}
   valve2: {fileID: 1701882169}
@@ -4990,6 +4990,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   pressureController: {fileID: 409069965}
   pressureMeasurement: {fileID: 653407747}
+  testSensorEmulator: {fileID: 0}
   updateInterval: 0.1
 --- !u!114 &653407747
 MonoBehaviour:

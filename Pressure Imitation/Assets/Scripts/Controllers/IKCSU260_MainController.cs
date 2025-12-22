@@ -592,51 +592,43 @@ public class IKCSU260_MainController : MonoBehaviour
             default:        return valueInMPa;
         }
     }
-
-    // IKCSU260_MainController.cs
-    // Снятие точки поверки (Enter / "Записать показания")
-    // IKCSU260_MainController.cs
+    
     private void RecordCalibrationPoint()
     {
         var calData = menuSystem.GetCalibrationData();
         if (calData == null || !calData.isCalibrationActive) return;
-        if (calData.currentCalibrationStep < 0 ||
-            calData.currentCalibrationStep >= calData.calibrationPoints.Count) return;
 
-        var pt = calData.calibrationPoints[calData.currentCalibrationStep];
+        // Проверка на выход за пределы массива
+        if (calData.currentCalibrationStep >= calData.calibrationPoints.Count) return;
 
-        // Берём те же величины, что на экране
-        float rawPressure   = pressureMeasurement.CurrentPressure;          // МПа
-        float refPressure   = pressureMeasurement.ConvertPressure(
-            rawPressure,
-            pressureMeasurement.BaseUnit,
-            calData.refSensorUnit
-        );
-
-        float pLower = calData.lowerLimit;
-        float pUpper = calData.upperLimit;
-        float pSpan  = pUpper - pLower;
-
-        float measuredCurrent = pressureMeasurement.CurrentCurrent;         // мА
-
-        float pMeas = pLower;
-        if (calData.outputSignal == "4-20 мА")
-        {
-            float k = Mathf.Clamp01((measuredCurrent - 4f) / 16f);
-            pMeas = pLower + pSpan * k;
-        }
-
-        // Эталон в единицах ПД (для протокола)
-        float refInTestUnits = pressureMeasurement.ConvertPressure(
-            refPressure,
-            calData.refSensorUnit,
+        // --- 1. ЭТАЛОН (Ref) ---
+        // Это "истинное" давление, которое сейчас в системе (создано помпой)
+        float rawPressure = pressureMeasurement.CurrentPressure;
+    
+        // Переводим его в единицы поверяемого датчика для корректного сравнения (например, в кгс/см2)
+        float refVal = pressureMeasurement.ConvertPressure(
+            rawPressure, 
+            pressureMeasurement.BaseUnit, 
             calData.testSensorUnit
         );
 
-        // Сохраняем в точку ЧЁТКО то, что сейчас видим
-        menuSystem.SetCalibrationValue(refInTestUnits, pMeas);
+        // --- 2. ПОВЕРЯЕМЫЙ (Test) ---
+        // Имитируем работу датчика АИР-10.
+        // Датчик берет "Истину" (refVal) и добавляет к ней свою внутреннюю погрешность.
+        // isForward определяет направление (для гистерезиса)
+        bool isForward = !calData.calibrationPoints[calData.currentCalibrationStep].forwardCompleted;
+    
+        float testVal = testSensorEmulator.GetTestSensorReading(
+            refVal, 
+            calData.testSensorUnit, 
+            isForward
+        );
 
-        // Обновляем экран (перейдёт к след. точке или на обратный ход)
+        // --- 3. ЗАПИСЬ ---
+        // Сохраняем пару: Точный Эталон vs Искаженный Тест
+        menuSystem.SetCalibrationValue(refVal, testVal);
+
+        // Обновляем экран (переход к следующей точке)
         UpdateCalibrationDisplay();
     }
 

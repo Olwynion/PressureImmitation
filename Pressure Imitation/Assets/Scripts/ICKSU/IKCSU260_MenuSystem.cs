@@ -5,6 +5,10 @@ using System.Text;
 
 public class IKCSU260_MenuSystem : MonoBehaviour
 {
+    [Header("Settings")]
+    [Tooltip("Класс точности поверяемого датчика (например, 0.5 или 1.0)")]
+    [SerializeField] private float defaultAccuracyClass = 0.5f;
+    
     // Класс узла двусвязного списка для меню
     [System.Serializable]
     public class MenuNode
@@ -517,127 +521,124 @@ public class IKCSU260_MenuSystem : MonoBehaviour
     
     private void GenerateResultsPages()
     {
+        if (calibrationData == null) return;
+
         resultPages.Clear();
 
+        // Если данных нет
         if (calibrationData.calibrationPoints == null || calibrationData.calibrationPoints.Count == 0)
         {
-            resultPages.Add("Нет данных поверки\n\nПроведите поверку сначала");
+            resultPages.Add("Нет данных поверки");
             return;
         }
 
-        // --- СТРАНИЦА 1: Общая информация ---
+        // --- Страница 1: Шапка ---
         StringBuilder page1 = new StringBuilder();
-        page1.AppendLine("РЕЗУЛЬТАТЫ (1/4)");
-        page1.AppendLine("================");
-        page1.AppendLine($"Датчик: {calibrationData.testSensorType}");
-        page1.AppendLine($"Диап: {calibrationData.lowerLimit:F1}..{calibrationData.upperLimit:F1} {calibrationData.testSensorUnit}");
-        page1.AppendLine($"Выход: {calibrationData.outputSignal}");
-        
+        page1.AppendLine("ПРОТОКОЛ ПОВЕРКИ 1/4");
+        page1.AppendLine($"Датчик: {calibrationData.testSensorType}"); // Например, АИР-10
+        page1.AppendLine($"Диапаз: {calibrationData.lowerLimit:0.##}..{calibrationData.upperLimit:0.##} {calibrationData.testSensorUnit}");
+        page1.AppendLine($"Выход:  {calibrationData.outputSignal}"); // 4-20 мА
+
+        // Проверка, есть ли хоть одна записанная точка
         bool hasData = false;
-        foreach (var p in calibrationData.calibrationPoints) {
+        foreach (var p in calibrationData.calibrationPoints) 
             if (p.forwardCompleted) { hasData = true; break; }
+
+        if (!hasData)
+        {
+            page1.AppendLine("\nНет записанных точек");
+            resultPages.Add(page1.ToString());
+            return;
         }
-        
-        if (!hasData) page1.AppendLine("\n(Нет измерений)");
-        
         resultPages.Add(page1.ToString());
 
-        // Если данных нет, дальше генерировать нет смысла
-        if (!hasData) return;
+        // Расчет диапазона (Span) для формулы приведенной погрешности
+        float span = Mathf.Abs(calibrationData.upperLimit - calibrationData.lowerLimit);
+        if (span < 0.00001f) span = 1f; // Защита от деления на 0
 
-
-        // --- СТРАНИЦА 2: Таблица Прямой ход (0 -> Max) ---
+        // --- Страница 2: Прямой ход ---
         StringBuilder page2 = new StringBuilder();
-        page2.AppendLine("ПРЯМОЙ ХОД:");
-        page2.AppendLine("Zad | Ref | Test");
-        page2.AppendLine("----|-----|-----");
+        page2.AppendLine("[ПРЯМОЙ ХОД] 2/4");
+        // Заголовки: Зад(Target) Ref(Etalon) Test(Measured) Err(Gamma)
+        page2.AppendLine("Зад   Этал  Тест  Погр%");
+        page2.AppendLine("-----------------------");
 
         foreach (var point in calibrationData.calibrationPoints)
         {
             if (point.forwardCompleted)
             {
-                page2.AppendLine(
-                    $"{point.targetPressure:F1} | " +
-                    $"{point.referenceValueForward:F3} | " +
-                    $"{point.testValueForward:F3}");
+                // Формула: (P_test - P_ref) / Span * 100%
+                float diff = point.testValueForward - point.referenceValueForward;
+                float gamma = (diff / span) * 100f;
+
+                // Форматирование:
+                // {0,5:F1} - выравнивание на 5 символов, 1 знак после запятой
+                page2.AppendLine($"{point.targetPressure,4:F1} {point.referenceValueForward,5:F2} {point.testValueForward,5:F2} {gamma,5:F2}");
             }
         }
         resultPages.Add(page2.ToString());
 
-
-        // --- СТРАНИЦА 3: Таблица Обратный ход (Max -> 0) ---
+        // --- Страница 3: Обратный ход ---
         bool hasBackward = false;
-        foreach(var p in calibrationData.calibrationPoints) { if(p.backwardCompleted) hasBackward = true; }
+        foreach (var p in calibrationData.calibrationPoints) if (p.backwardCompleted) hasBackward = true;
 
         if (hasBackward)
         {
             StringBuilder page3 = new StringBuilder();
-            page3.AppendLine("ОБРАТНЫЙ ХОД (3/4)");
-            page3.AppendLine("Zad    Ref     Test");
-            page3.AppendLine("-------------------");
+            page3.AppendLine("[ОБРАТНЫЙ ХОД] 3/4");
+            page3.AppendLine("Зад   Этал  Тест  Погр%");
+            page3.AppendLine("-----------------------");
 
-            // Для обратного хода идем по списку В ОБРАТНОМ ПОРЯДКЕ (от последней точки к первой)
-            // Чтобы таблица соответствовала процессу спуска давления
+            // Обратный ход выводим в обратном порядке (от Max к 0)
             for (int i = calibrationData.calibrationPoints.Count - 1; i >= 0; i--)
             {
                 var point = calibrationData.calibrationPoints[i];
                 if (point.backwardCompleted)
                 {
-                    page3.AppendLine($"{point.targetPressure:F1}   {point.referenceValueBackward:F2}    {point.testValueBackward:F2}");
+                    float diff = point.testValueBackward - point.referenceValueBackward;
+                    float gamma = (diff / span) * 100f;
+                    page3.AppendLine($"{point.targetPressure,4:F1} {point.referenceValueBackward,5:F2} {point.testValueBackward,5:F2} {gamma,5:F2}");
                 }
             }
             resultPages.Add(page3.ToString());
         }
 
-
-        // --- СТРАНИЦА 4: Итоги и Погрешность ---
+        // --- Страница 4: Итоги ---
         float maxGamma = 0f;
-        float range = Mathf.Abs(calibrationData.upperLimit - calibrationData.lowerLimit);
-        if (range < 0.0001f) range = 1f;
+        float maxVariation = 0f;
 
-        foreach (var point in calibrationData.calibrationPoints)
+        // Поиск максимальной погрешности и вариации
+        foreach (var p in calibrationData.calibrationPoints)
         {
-            // Прямой ход
-            if (point.forwardCompleted)
+            if (p.forwardCompleted)
             {
-                float refVal = (point.referenceValueForward != 0) ? point.referenceValueForward : point.targetPressure;
-                float diff = Mathf.Abs(point.testValueForward - refVal);
-                float gamma = (diff / range) * 100f;
-                if (gamma > maxGamma) maxGamma = gamma;
+                float g = Mathf.Abs(p.testValueForward - p.referenceValueForward) / span * 100f;
+                if (g > maxGamma) maxGamma = g;
             }
-            
-            // Обратный ход
-            if (point.backwardCompleted)
+            if (p.backwardCompleted)
             {
-                float refVal = (point.referenceValueBackward != 0) ? point.referenceValueBackward : point.targetPressure;
-                float diff = Mathf.Abs(point.testValueBackward - refVal);
-                float gamma = (diff / range) * 100f;
-                if (gamma > maxGamma) maxGamma = gamma;
+                float g = Mathf.Abs(p.testValueBackward - p.referenceValueBackward) / span * 100f;
+                if (g > maxGamma) maxGamma = g;
+                
+                // Вариация (разница между прямым и обратным ходом в одной точке)
+                float varVal = Mathf.Abs(p.testValueForward - p.testValueBackward) / span * 100f;
+                if (varVal > maxVariation) maxVariation = varVal;
             }
         }
 
-        // Допуск 0.5% (стандарт)
-        float tolerance = 0.5f; 
-        bool isPassed = maxGamma <= tolerance;
+        float limit = defaultAccuracyClass; // Класс точности (можно вынести в настройки)
+        bool isOk = maxGamma <= limit;
 
         StringBuilder pageFinal = new StringBuilder();
-        // Номер страницы зависит от того, был ли обратный ход
-        pageFinal.AppendLine(hasBackward ? "ИТОГИ (4/4)" : "ИТОГИ (3/3)");
-        pageFinal.AppendLine("=============");
-        pageFinal.AppendLine($"Погрешн: {maxGamma:F2}%");
-        pageFinal.AppendLine($"Допуск:  {tolerance:F2}%");
-        pageFinal.AppendLine("");
-        
-        if (isPassed)
-            pageFinal.AppendLine("РЕЗУЛЬТАТ: ГОДЕН");
-        else
-            pageFinal.AppendLine("РЕЗУЛЬТАТ: БРАК");
-        
-        pageFinal.AppendLine("\nEsc - выход");
+        pageFinal.AppendLine(hasBackward ? "[ИТОГ] 4/4" : "[ИТОГ] 3/3");
+        pageFinal.AppendLine($"Макс.Погр:  {maxGamma:F2}%");
+        if (hasBackward) pageFinal.AppendLine($"Вариация:   {maxVariation:F2}%");
+        pageFinal.AppendLine($"Класс точн: {limit:F1}");
+        pageFinal.AppendLine("-----------------------");
+        pageFinal.AppendLine(isOk ? "РЕЗУЛЬТАТ: ГОДЕН" : "РЕЗУЛЬТАТ: БРАК");
 
         resultPages.Add(pageFinal.ToString());
     }
-
     
     public void ScrollResultsUp()
     {

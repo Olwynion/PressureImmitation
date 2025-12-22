@@ -9,6 +9,28 @@ public class IKCSU260_MenuSystem : MonoBehaviour
     [Tooltip("Класс точности поверяемого датчика (например, 0.5 или 1.0)")]
     [SerializeField] private float defaultAccuracyClass = 0.5f;
     
+    // Внутри IKCSU260MenuSystem
+    private DeviceSettings settings = new DeviceSettings();
+    public DeviceSettings GetSettings() { return settings; }
+
+    // Получение времени с учетом "настройки"
+    public DateTime GetDeviceTime() { return DateTime.Now + settings.timeOffset; }
+
+    
+    [System.Serializable]
+    public class DeviceSettings
+    {
+        public int averaging = 10;
+        public int precision = 3;
+        public bool relayTest = false;
+        public bool soundEnabled = true;
+        public int contrast = 50; // 0..100
+        public bool autoOff = true;
+        // Время и дата системные, но можно хранить смещение (offset), если нужно менять.
+        // Для простоты будем менять системное время (в симуляции просто храним shift).
+        public TimeSpan timeOffset = TimeSpan.Zero; 
+    }
+    
     // Класс узла двусвязного списка для меню
     [System.Serializable]
     public class MenuNode
@@ -296,6 +318,74 @@ public class IKCSU260_MenuSystem : MonoBehaviour
         calibration.AddChild(rangeSetup);
         calibration.AddChild(startCalibration);
         calibration.AddChild(viewResults);
+        
+        // ----------------------------------------------------------------
+        // МЕНЮ "НАСТРОЙКИ"
+        // ----------------------------------------------------------------
+
+        // Блок SETUP в CreateMenuStructure
+        var mainCtrl = FindObjectOfType<IKCSU260_MainController>(); // Получаем ссылку
+
+        // 1. Усреднение
+        var setupAverage = new MenuNode("Average", "Усреднение");
+        setupAverage.onSelect = () => mainCtrl.EnterSetupAverage();
+
+        // 2. Точность
+        var setupPrecision = new MenuNode("Precision", "Точность");
+        setupPrecision.onSelect = () => mainCtrl.EnterSetupPrecision();
+
+        // 3. Тест реле
+        var setupRelayTest = new MenuNode("RelayTest", "Тест реле");
+        var relayOn  = new MenuNode("RelayOn",  "Включить");
+        relayOn.onSelect = () => { settings.relayTest = true; mainCtrl.ShowMessage("Тест реле:\nВКЛЮЧЕН", 1.5f); };
+        var relayOff = new MenuNode("RelayOff", "Выключить");
+        relayOff.onSelect = () => { settings.relayTest = false; mainCtrl.ShowMessage("Тест реле:\nВЫКЛЮЧЕН", 1.5f); };
+        setupRelayTest.AddChild(relayOn);
+        setupRelayTest.AddChild(relayOff);
+
+        // 4. Время
+        var setupTime = new MenuNode("Time", "Время");
+        setupTime.onSelect = () => mainCtrl.EnterSetupTime();
+
+        // 5. Дата
+        var setupDate = new MenuNode("Date", "Дата");
+        setupDate.onSelect = () => mainCtrl.EnterSetupDate();
+
+        // 6. Звук
+        var setupSound = new MenuNode("Sound", "Звук");
+        var soundOn  = new MenuNode("SoundOn",  "Включить");
+        soundOn.onSelect = () => { settings.soundEnabled = true; mainCtrl.ShowMessage("Звук:\nВКЛЮЧЕН", 1.5f); };
+        var soundOff = new MenuNode("SoundOff", "Выключить");
+        soundOff.onSelect = () => { settings.soundEnabled = false; mainCtrl.ShowMessage("Звук:\nВЫКЛЮЧЕН", 1.5f); };
+        setupSound.AddChild(soundOn);
+        setupSound.AddChild(soundOff);
+
+        // 7. Контраст
+        var setupContrast = new MenuNode("Contrast", "Контраст");
+        setupContrast.onSelect = () => mainCtrl.EnterSetupContrast();
+
+        // 8. Автовыкл
+        var setupAutoOff = new MenuNode("AutoOff", "Автовыкл.");
+        var autoOn  = new MenuNode("AutoOn",  "Включить");
+        autoOn.onSelect = () => { settings.autoOff = true; mainCtrl.ShowMessage("Автовыкл:\nВКЛЮЧЕНО", 1.5f); };
+        var autoOffNode = new MenuNode("AutoOff", "Выключить");
+        autoOffNode.onSelect = () => { settings.autoOff = false; mainCtrl.ShowMessage("Автовыкл:\nВЫКЛЮЧЕНО", 1.5f); };
+        setupAutoOff.AddChild(autoOn);
+        setupAutoOff.AddChild(autoOffNode);
+
+        // 9. О приборе
+        var setupInfo = new MenuNode("Info", "О приборе");
+        setupInfo.onSelect = () => mainCtrl.EnterInfoView();
+
+        setup.AddChild(setupAverage);
+        setup.AddChild(setupPrecision);
+        setup.AddChild(setupRelayTest);
+        setup.AddChild(setupTime);
+        setup.AddChild(setupDate);
+        setup.AddChild(setupSound);
+        setup.AddChild(setupContrast);
+        setup.AddChild(setupAutoOff);
+        setup.AddChild(setupInfo);
     }
     
     // Навигация по меню
@@ -673,7 +763,7 @@ public class IKCSU260_MenuSystem : MonoBehaviour
     }
     
     // Остальные методы
-    private void StartCalibrationProcess()
+    public void StartCalibrationProcess()
     {
         calibrationData.ResetCalibration();
         

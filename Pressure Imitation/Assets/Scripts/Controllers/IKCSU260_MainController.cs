@@ -33,17 +33,18 @@ public class IKCSU260_MainController : MonoBehaviour
 
     private string currentInput;
     private DateTime currentTime;
+    
+    // В начале класса MainController
+    private string tempInputString = ""; // Буфер для ввода чисел/времени
+    private float messageTimer = 0f;     // Таймер для временных сообщений
+
 
     public enum AppState
     {
-        Off,
-        MainMenu,
-        Measurement,
-        Calibration,
-        Editing,
-        RangeSetup,
-        CalibrationProcess
+        Off, MainMenu, Measurement, Calibration, Editing, RangeSetup, CalibrationProcess,
+        SetupAverage, SetupPrecision, SetupTime, SetupDate, SetupContrast, InfoView, TemporaryMessage
     }
+
 
     private AppState currentState = AppState.Off;
 
@@ -60,11 +61,24 @@ public class IKCSU260_MainController : MonoBehaviour
         FixMenuState();
         UpdateTime();
 
-        if (pressureMeasurement.IsActive)
+        if (pressureMeasurement.IsActive())
         {
             pressureMeasurement.UpdateMeasurement(Time.deltaTime);
         }
-
+        
+        if (currentState == AppState.TemporaryMessage)
+        {
+            messageTimer -= Time.deltaTime;
+            if (messageTimer <= 0)
+            {
+                // Возвращаемся в меню или куда надо
+                currentState = AppState.MainMenu; 
+                // А лучше запоминать prevState, но для простоты MainMenu
+                RenderMenu();
+            }
+            return; // Не рисуем ничего другого
+        }
+        
         // Режим измерения: обновляем постоянно
         if (currentState == AppState.Measurement)
         {
@@ -119,19 +133,107 @@ public class IKCSU260_MainController : MonoBehaviour
     // --------------------------------------------------------------------------
     private void RenderMenu()
     {
+        // Защита от рекурсивного вызова
         if (_isRenderingMenu) return;
         _isRenderingMenu = true;
+
         try
         {
-            // Если мы в results-mode -> это "текст" (autoSize), иначе -> "меню" (fixed size)
+            // Если прибор выключен — ничего не рисуем
+            if (currentState == AppState.Off) return;
+
+            // Если это временное сообщение (например, "Сохранено"), не перерисовываем
+            if (currentState == AppState.TemporaryMessage) return;
+
+            // --- 1. ОБРАБОТКА СПЕЦИАЛЬНЫХ ЭКРАНОВ НАСТРОЙКИ ---
+            
+            // Настройка усреднения
+            if (currentState == AppState.SetupAverage)
+            {
+                string avgTxt = $"Усреднение\nВведите [1..100]:\n> {tempInputString}";
+                displayManager.DisplayText(avgTxt, false, false);
+                return;
+            }
+
+            // Настройка точности
+            if (currentState == AppState.SetupPrecision)
+            {
+                string precTxt = $"Точность\nВведите [0..4]:\n> {tempInputString}";
+                displayManager.DisplayText(precTxt, false, false);
+                return;
+            }
+
+            // Настройка времени (формат ввода HHmmss)
+            if (currentState == AppState.SetupTime)
+            {
+                string t = tempInputString.PadRight(6, '_');
+                string tFmt = $"{t[0]}{t[1]}:{t[2]}{t[3]}:{t[4]}{t[5]}";
+                displayManager.DisplayText($"Время\n{tFmt}", false, false);
+                return;
+            }
+
+            // Настройка даты (формат ввода ddMMyyyy)
+            if (currentState == AppState.SetupDate)
+            {
+                string d = tempInputString.PadRight(8, '_');
+                // Проверка длины, чтобы не вылететь за границы массива
+                if (d.Length < 8) d = new string('_', 8);
+                
+                string dFmt = $"{d[0]}{d[1]}.{d[2]}{d[3]}.{d[4]}{d[5]}{d[6]}{d[7]}";
+                displayManager.DisplayText($"Дата\n{dFmt}", false, false);
+                return;
+            }
+
+            // Настройка контраста
+            if (currentState == AppState.SetupContrast)
+            {
+                int contrast = menuSystem.GetSettings().contrast;
+                displayManager.DisplayText($"Контраст: {contrast}%\nНажмите Вверх/Вниз\nдля изменения", false, false);
+                return;
+            }
+
+            // Информационный экран
+            if (currentState == AppState.InfoView)
+            {
+                displayManager.DisplayText("О приборе\nИКСУ-260Ex\nSW 1.2 PCB 1.3\nwww.elemer.ru", false, false);
+                return;
+            }
+
+            // Редактирование диапазона (Range Setup)
+            if (currentState == AppState.RangeSetup)
+            {
+                // Здесь логика отрисовки уже есть внутри UpdateRangeSetupDisplay, 
+                // но если RenderMenu вызывается принудительно, можно вызвать его снова.
+                // UpdateRangeSetupDisplay(); // Обычно вызывается при вводе цифр
+                return; 
+            }
+
+            // --- 2. СТАНДАРТНОЕ МЕНЮ И РЕЗУЛЬТАТЫ ---
+
             bool isResults = menuSystem.IsInResultsMode;
-            bool isMenu = !isResults; 
-            
-            // Вызываем DisplayText с 3 аргументами: text, isMeasurement, isMenu
-            displayManager.DisplayText(menuSystem.GetCurrentDisplayText(), false, isMenu);
-            
-            // Индикатор страниц или 1/4
-            displayManager.SetIndicatorText(menuSystem.GetIndicatorText());
+            bool isMenu = !isResults; // Если мы в результатах, то это не обычное меню
+
+            // Если мы в режиме результатов (просмотр таблицы)
+            if (isResults)
+            {
+                // Отображаем текущую страницу результатов
+                string resultText = menuSystem.GetCurrentDisplayText();
+                string indicator = menuSystem.GetIndicatorText(); // "1/4" и т.д.
+                
+                displayManager.DisplayText(resultText, false, false);
+                displayManager.SetIndicatorText(indicator);
+            }
+            else
+            {
+                // Обычное навигационное меню
+                // 3 строки пунктов + заголовок
+                string menuText = menuSystem.GetCurrentDisplayText();
+                string indicators = menuSystem.GetIndicatorText(); // Стрелочки прокрутки
+                
+                // Третий аргумент true говорит DisplayManager'у, что это именно Меню (для форматирования)
+                displayManager.DisplayText(menuText, false, true);
+                displayManager.SetIndicatorText(indicators);
+            }
         }
         finally
         {
@@ -182,6 +284,14 @@ public class IKCSU260_MainController : MonoBehaviour
 
     private void HandleUpButton()
     {
+        if (currentState == AppState.SetupContrast)
+        {
+            var s = menuSystem.GetSettings();
+            s.contrast = Mathf.Min(100, s.contrast + 5);
+            RenderMenu();
+            return;
+        }
+        
         if (currentState == AppState.MainMenu || currentState == AppState.Calibration || currentState == AppState.CalibrationProcess)
         {
             // Если открыты результаты - листаем их всегда
@@ -214,6 +324,14 @@ public class IKCSU260_MainController : MonoBehaviour
 
     private void HandleDownButton()
     {
+        if (currentState == AppState.SetupContrast)
+        {
+            var s = menuSystem.GetSettings();
+            s.contrast = Mathf.Min(100, s.contrast - 5);
+            RenderMenu();
+            return;
+        }
+        
         if (currentState == AppState.MainMenu || currentState == AppState.Calibration || currentState == AppState.CalibrationProcess)
         {
             if (menuSystem.IsInResultsMode)
@@ -244,6 +362,33 @@ public class IKCSU260_MainController : MonoBehaviour
 
     private void HandleEnterButton()
     {
+        switch (currentState)
+        {
+            case AppState.SetupAverage:
+                if (int.TryParse(tempInputString, out int avg))
+                {
+                    avg = Mathf.Clamp(avg, 1, 100);
+                    menuSystem.GetSettings().averaging = avg;
+                    GoBackToMenu();
+                }
+                break;
+            case AppState.SetupPrecision:
+                if (int.TryParse(tempInputString, out int prec))
+                {
+                    prec = Mathf.Clamp(prec, 0, 4);
+                    menuSystem.GetSettings().precision = prec;
+                    GoBackToMenu();
+                }
+                break;
+            case AppState.SetupContrast:
+                GoBackToMenu();
+                break;
+            case AppState.InfoView:
+                GoBackToMenu();
+                break;
+            // ... Time/Date требуют парсинга, логика аналогична ...
+        }
+        
         if (menuSystem.IsInResultsMode) 
         {
             // Можно ничего не делать, или (опционально) листать страницу вперед
@@ -271,9 +416,39 @@ public class IKCSU260_MainController : MonoBehaviour
                 break;
         }
     }
-
+    
+    private void GoBackToMenu()
+    {
+        // Возвращаем контроллер в состояние главного меню (навигации)
+        // В зависимости от того, откуда пришли, это может быть MainMenu или Calibration.
+        // Но так как "Настройка" (Setup) доступна из главного меню, ставим MainMenu.
+        currentState = AppState.MainMenu; 
+    
+        // В MenuSystem мы находимся "внутри" пункта (например, на экране ввода "Усреднение").
+        // Нам нужно вернуться в список пунктов меню "Настройка".
+        menuSystem.GoBack(); 
+    
+        // Перерисовываем меню
+        RenderMenu();
+        displayManager.UpdateStatus("");
+    }
+    
     private void HandleEscapeButton()
     {
+        // 1. Выход из режимов настройки (новые состояния)
+        if (currentState == AppState.SetupAverage ||
+            currentState == AppState.SetupPrecision ||
+            currentState == AppState.SetupTime ||
+            currentState == AppState.SetupDate ||
+            currentState == AppState.SetupContrast ||
+            currentState == AppState.InfoView)
+        {
+            tempInputString = ""; // Очистка буфера
+            GoBackToMenu();       // Возврат в меню
+            return;
+        }
+
+        // 2. Стандартная обработка остальных режимов
         switch (currentState)
         {
             case AppState.Measurement:
@@ -281,11 +456,12 @@ public class IKCSU260_MainController : MonoBehaviour
                 break;
 
             case AppState.MainMenu:
-            case AppState.Calibration:
+            case AppState.Calibration: // Меню "Поверка"
+                // Пытаемся подняться по меню вверх
                 if (menuSystem.GoBack())
                 {
                     RenderMenu();
-                    displayManager.UpdateStatus("Назад");
+                    displayManager.UpdateStatus("");
                 }
                 break;
 
@@ -296,10 +472,11 @@ public class IKCSU260_MainController : MonoBehaviour
                 break;
 
             case AppState.RangeSetup:
+                // Возврат из настройки диапазона в меню Поверки
                 currentState = AppState.Calibration;
                 isEditingRange = false;
                 RenderMenu();
-                displayManager.UpdateStatus("Отмена");
+                displayManager.UpdateStatus("");
                 break;
 
             case AppState.CalibrationProcess:
@@ -307,7 +484,7 @@ public class IKCSU260_MainController : MonoBehaviour
                 currentState = AppState.Calibration;
                 menuSystem.GetCalibrationData().isCalibrationActive = false;
                 RenderMenu();
-                displayManager.UpdateStatus("Поверка прервана");
+                displayManager.UpdateStatus("");
                 break;
         }
     }
@@ -512,7 +689,7 @@ public class IKCSU260_MainController : MonoBehaviour
         if (calData.currentCalibrationStep >= calData.calibrationPoints.Count)
             calData.currentCalibrationStep = calData.calibrationPoints.Count - 1;
 
-        // --- Логика стабилизации и эмуляции ---
+        // --- Логика стабилизации и эмуляции (ВАШ СТАРЫЙ КОД) ---
         
         // Получаем чистое физическое давление (оно нужно всегда для расчетов)
         float rawPressure = pressureMeasurement.CurrentPressure; // МПа
@@ -522,14 +699,14 @@ public class IKCSU260_MainController : MonoBehaviour
             calData.testSensorUnit
         );
 
-        // Таймер обновления "грязных" данных (чтобы шум не скакал каждый кадр)
+        // Таймер обновления "грязных" данных
         _displayUpdateTimer += Time.deltaTime;
 
         if (_displayUpdateTimer >= UPDATE_INTERVAL)
         {
             _displayUpdateTimer = 0f;
 
-            // 1. Спрашиваем эмулятор (добавляем шум и погрешность)
+            // 1. Спрашиваем эмулятор
             var ptCurrent = calData.calibrationPoints[calData.currentCalibrationStep];
             bool isForward = !ptCurrent.forwardCompleted;
             
@@ -548,22 +725,19 @@ public class IKCSU260_MainController : MonoBehaviour
             float k_emu = Mathf.Clamp01((dirtyPressure - pLow) / pSp);
             
             // 3. Сохраняем в кэш и применяем
-            // (Для 4-20 мА)
             _cachedSimulatedCurrent = 4f + (16f * k_emu);
             pressureMeasurement.CurrentCurrent = _cachedSimulatedCurrent;
         }
         else
         {
-            // В паузах между обновлениями держим старое значение тока (чтобы цифры стояли)
-            // Но! Если давление РЕЗКО изменилось (качаем помпой), нам нужно сдвинуть показания,
-            // сохраняя старую ошибку (шум).
-            
-            // Упрощенный вариант: просто держим значение.
-            // При интервале 0.2-0.3с задержка будет незаметна глазу при накачке.
             pressureMeasurement.CurrentCurrent = _cachedSimulatedCurrent;
         }
 
-        // --- Отрисовка интерфейса ---
+        // --- Отрисовка интерфейса (С ДИНАМИЧЕСКОЙ ТОЧНОСТЬЮ) ---
+
+        // 1. Получаем точность из настроек
+        int precision = menuSystem.GetSettings().precision;
+        string fmt = "F" + precision; // Например, "F1", "F2", "F3"
 
         var pt = calData.calibrationPoints[calData.currentCalibrationStep];
         string direction = pt.forwardCompleted ? "ОБРАТНЫЙ ХОД" : "ПРЯМОЙ ХОД";
@@ -571,13 +745,12 @@ public class IKCSU260_MainController : MonoBehaviour
         int total = calData.calibrationPoints.Count;
 
         // 1) Эталонное фактическое давление (Ref Fact)
-        // Используем rawPressure (свежее), но конвертируем для дисплея
         float refPressureDisplay = pressureMeasurement.ConvertPressure(
             rawPressure,
             pressureMeasurement.BaseUnit,
             calData.refSensorUnit
         );
-        string refStr = refPressureDisplay.ToString("F4");
+        string refStr = refPressureDisplay.ToString(fmt); // Было F4
 
         // 2) Целевая точка (Ref Zad)
         float targetRef = pressureMeasurement.ConvertPressure(
@@ -585,30 +758,29 @@ public class IKCSU260_MainController : MonoBehaviour
             calData.testSensorUnit,
             calData.refSensorUnit
         );
-        string targetRefStr = targetRef.ToString("F3");
+        string targetRefStr = targetRef.ToString(fmt); // Было F3
 
-        // 3) Измеренный ток (уже стабилизированный)
+        // 3) Измеренный ток (обычно оставляют 2-3 знака, не зависящие от давления)
         float measuredCurrent = pressureMeasurement.CurrentCurrent; 
-        string curStr = measuredCurrent.ToString("F2");
+        string curStr = measuredCurrent.ToString("F2"); 
 
-        // 4) Давление поверяемого датчика Pизм (рассчитываем из тока)
+        // 4) Давление поверяемого датчика Pизм
         float pLower = calData.lowerLimit;
         float pUpper = calData.upperLimit;
         float pSpan  = pUpper - pLower;
 
         float pMeas = pLower;
-        if (calData.outputSignal == "4-20 мА" || calData.outputSignal == "4-20" || true) // true для упрощения, если один тип
+        if (calData.outputSignal == "4-20 мА" || calData.outputSignal == "4-20" || true) 
         {
             float k = Mathf.Clamp01((measuredCurrent - 4f) / 16f);
             pMeas = pLower + pSpan * k;
         }
-        string pMeasStr = pMeas.ToString("F4");
+        string pMeasStr = pMeas.ToString(fmt); // Было F4
 
-        // 5) Погрешность (относительно эталона)
-        // Pизм (с шумом) минус Pэталон (чистый)
+        // 5) Погрешность
         float absErr = Mathf.Abs(pMeas - cleanPressureInTestUnits);
         float errPercent = (pSpan > 0.0001f) ? (absErr / pSpan * 100f) : 0f;
-        string errStr = errPercent.ToString("F2");
+        string errStr = errPercent.ToString("F2"); // Погрешность в % лучше оставить фиксированной
 
         string text =
             $"Поверка ЭПД ({direction})\n" +
@@ -723,6 +895,26 @@ public class IKCSU260_MainController : MonoBehaviour
 
     private void HandleDigitButton(int digit)
     {
+        if (currentState == AppState.SetupAverage || 
+            currentState == AppState.SetupPrecision ||
+            currentState == AppState.SetupTime ||
+            currentState == AppState.SetupDate)
+        {
+            // Лимиты длины
+            int maxLen = 10;
+            if (currentState == AppState.SetupAverage) maxLen = 3;
+            if (currentState == AppState.SetupPrecision) maxLen = 1;
+            if (currentState == AppState.SetupTime) maxLen = 6;
+            if (currentState == AppState.SetupDate) maxLen = 8;
+
+            if (tempInputString.Length < maxLen)
+            {
+                tempInputString += digit.ToString();
+                RenderMenu();
+            }
+            return;
+        }
+        
         if (currentState == AppState.RangeSetup || currentState == AppState.Editing)
         {
             currentInput += digit.ToString();
@@ -734,31 +926,39 @@ public class IKCSU260_MainController : MonoBehaviour
 
     private void HandleShiftButton()
     {
-        if (!isEditingRange && !isEditingNumber)
+        // 1. Обработка удаления символа в новых режимах настройки
+        if (currentState == AppState.SetupAverage ||
+            currentState == AppState.SetupPrecision ||
+            currentState == AppState.SetupTime ||
+            currentState == AppState.SetupDate)
+        {
+            if (!string.IsNullOrEmpty(tempInputString))
+            {
+                // Удаляем последний символ
+                tempInputString = tempInputString.Substring(0, tempInputString.Length - 1);
+                RenderMenu();
+            }
             return;
+        }
+
+        // 2. Стандартная обработка (редактирование диапазона или числа)
+        if (!isEditingRange && !isEditingNumber) return;
 
         if (!string.IsNullOrEmpty(currentInput))
         {
-            // Откидываем один разряд
             currentInput = currentInput.Substring(0, currentInput.Length - 1);
-        }
-
-        // Если всё стерли – показываем 0
-        string displayValue = string.IsNullOrEmpty(currentInput) ? "0" : currentInput;
-
-        if (isEditingRange)
-        {
-            // Меню "Пределы диапазона"
-            displayManager.DisplayText(
-                $"Пределы диапазона\n\n{displayValue}",
-                false,
-                false
-            );
-        }
-        else if (isEditingNumber)
-        {
-            // Общий ввод числа
-            displayManager.DisplayText(displayValue, false, false);
+        
+            // Обновление экрана
+            string displayValue = string.IsNullOrEmpty(currentInput) ? "0" : currentInput;
+        
+            if (isEditingRange)
+            {
+                UpdateRangeSetupDisplay(); // Специальный метод для диапазона
+            }
+            else if (isEditingNumber)
+            {
+                displayManager.DisplayText(displayValue, false, false);
+            }
         }
     }
 
@@ -793,4 +993,53 @@ public class IKCSU260_MainController : MonoBehaviour
     }
     public bool IsCalibrationActive() => menuSystem.GetCalibrationData().isCalibrationActive;
     public AppState GetCurrentState() => currentState;
+    
+    public void EnterSetupAverage()
+    {
+        currentState = AppState.SetupAverage;
+        tempInputString = menuSystem.GetSettings().averaging.ToString();
+        RenderMenu(); // Перерисует экран под новый режим
+    }
+
+    public void EnterSetupPrecision()
+    {
+        currentState = AppState.SetupPrecision;
+        tempInputString = menuSystem.GetSettings().precision.ToString();
+        RenderMenu();
+    }
+
+    public void EnterSetupTime()
+    {
+        currentState = AppState.SetupTime;
+        // Формат ЧЧММСС для простоты ввода цифрами
+        tempInputString = menuSystem.GetDeviceTime().ToString("HHmmss"); 
+        RenderMenu();
+    }
+
+    public void EnterSetupDate()
+    {
+        currentState = AppState.SetupDate;
+        tempInputString = menuSystem.GetDeviceTime().ToString("ddMMyyyy");
+        RenderMenu();
+    }
+
+    public void EnterSetupContrast()
+    {
+        currentState = AppState.SetupContrast;
+        RenderMenu();
+    }
+
+    public void EnterInfoView()
+    {
+        currentState = AppState.InfoView;
+        RenderMenu();
+    }
+
+    public void ShowMessage(string msg, float duration)
+    {
+        currentState = AppState.TemporaryMessage;
+        messageTimer = duration;
+        displayManager.DisplayText(msg, false, false);
+    }
+
 }

@@ -1,174 +1,171 @@
 using UnityEngine;
+using System.Collections.Generic;
 
 public class PressureMeasurement : MonoBehaviour
 {
-    [Header("Настройки измерения")]
+    [Header("Settings")]
     [SerializeField] private string[] pressureUnits = { "МПа", "кгс/см²", "bar", "psi" };
-    [SerializeField] private float currentPressure = 0f;
-    public float CurrentPressure => currentPressure;
-    public string BaseUnit => "МПа";
-    public float CurrentCurrent  { get; set; }  // мА, считывается из входа
+    [SerializeField] private IKCSU260_MenuSystem menuSystem; // Ссылка на меню
+
+    // --- Внутренние данные ---
+    private float _rawPressure = 0f; // Мгновенное физическое давление
+    private Queue<float> pressureBuffer = new Queue<float>(); // Буфер для сглаживания
     
+    // --- Публичные свойства ---
+    
+    // Возвращает СГЛАЖЕННОЕ давление
+    public float CurrentPressure 
+    {
+        get 
+        {
+            if (pressureBuffer.Count == 0) return _rawPressure;
+            float sum = 0f;
+            foreach (var val in pressureBuffer) sum += val;
+            return sum / pressureBuffer.Count;
+        }
+        set 
+        {
+            // Установка мгновенного значения напрямую
+            _rawPressure = value;
+            // Можно очищать буфер при резкой смене, но для совместимости оставим так
+        }
+    }
+
+    public string BaseUnit { get; private set; } = "МПа";
+    public float CurrentCurrent { get; set; } // Ток (мА)
+
     private int currentUnitIndex = 0;
     private bool isActive = false;
     private float updateTimer = 0f;
-    
+
+    // --- Инициализация ---
+
     public void Initialize()
     {
         currentUnitIndex = 0;
-        currentPressure = 0f;
+        _rawPressure = 0f;
+        pressureBuffer.Clear();
         isActive = false;
+        
+        if (menuSystem == null) 
+            menuSystem = FindObjectOfType<IKCSU260_MenuSystem>();
     }
-    
+
+    // --- Управление состоянием ---
+
+    public bool IsActive() // Метод, который вы потеряли
+    {
+        return isActive;
+    }
+
     public void StartMeasurement()
     {
         isActive = true;
         updateTimer = 0f;
+        pressureBuffer.Clear();
+        pressureBuffer.Enqueue(_rawPressure);
     }
-    
+
     public void StopMeasurement()
     {
         isActive = false;
     }
-    
+
+    // --- Основной цикл обновления ---
+
     public void UpdateMeasurement(float deltaTime)
     {
         if (!isActive) return;
-    
+
         updateTimer += deltaTime;
-        if (updateTimer >= 0.5f)
+        if (updateTimer < 0.05f) return; // 20 Гц
+        updateTimer = 0f;
+
+        // 1. Получаем настройку усреднения
+        int avgCount = 10; 
+        if (menuSystem != null) avgCount = menuSystem.GetSettings().averaging;
+        if (avgCount < 1) avgCount = 1;
+        if (avgCount > 100) avgCount = 100;
+
+        // 2. Пишем в буфер
+        pressureBuffer.Enqueue(_rawPressure);
+
+        // 3. Чистим старое
+        while (pressureBuffer.Count > avgCount)
         {
-            updateTimer = 0f;
-
-            // Давление у нас хранится в МПа (BaseUnit)
-            float pressureMPa = currentPressure;
-
-            // Переводим в кгс/см² (как в методике для АИР‑10, диапазон 0–6 кгс/см²)
-            float pressureKgf = ConvertPressure(pressureMPa, "МПа", "кгс/см²");
-
-            // Диапазон поверяемого датчика: 0..6 кгс/см²
-            float pLower = 0f;
-            float pUpper = 6f;
-            float span   = pUpper - pLower;
-
-            // Нормированная доля диапазона (0..1)
-            float k = 0f;
-            if (span > 0.0001f)
-                k = Mathf.Clamp01((pressureKgf - pLower) / span);
-
-            // Выходной ток поверяемого датчика (4–20 мА)
-            CurrentCurrent = 4f + 16f * k;
+            pressureBuffer.Dequeue();
         }
     }
-    
+
+    // --- Методы управления давлением (для совместимости) ---
+
+    // Метод, который вызывает PressureDataBridge (установка значения в МПа)
+    public void SetPressure(float pressureInMPa)
+    {
+        _rawPressure = pressureInMPa;
+        // Мы не чистим буфер, чтобы сохранить плавность перехода, если данные идут потоком
+    }
+
+    public void ResetPressure()
+    {
+        _rawPressure = 0f;
+        pressureBuffer.Clear();
+        pressureBuffer.Enqueue(0f);
+    }
+
+    public void AddPressure(float pressureInMPa)
+    {
+        _rawPressure += pressureInMPa;
+        if (_rawPressure < 0) _rawPressure = 0;
+    }
+
+    public void ReleasePressure(float pressureInMPa)
+    {
+        _rawPressure -= pressureInMPa;
+        if (_rawPressure < 0) _rawPressure = 0;
+    }
+
+    public bool IsPressureInRange(float min, float max)
+    {
+        float p = CurrentPressure;
+        return p >= min && p <= max;
+    }
+
+    // --- Конвертация и отображение ---
+
+    public string GetDisplayText()
+    {
+        float val = CurrentPressure; // Берем сглаженное
+        float displayValue = ConvertToCurrentUnit(val);
+        string unit = GetCurrentUnit();
+
+        // Точность из настроек
+        int precision = 3;
+        if (menuSystem != null) precision = menuSystem.GetSettings().precision;
+        
+        return displayValue.ToString("F" + precision) + " " + unit;
+    }
+
     public void CycleUnits()
     {
         currentUnitIndex = (currentUnitIndex + 1) % pressureUnits.Length;
     }
-    
-    public string GetDisplayText()
+
+    public string GetCurrentUnit()
     {
-        float displayValue = ConvertToCurrentUnit(currentPressure);
-        string unit = GetCurrentUnit();
-        
-        // Форматируем в зависимости от величины
-        if (displayValue >= 1000)
-            return $"{displayValue:F0}\n{unit}";
-        else if (displayValue >= 100)
-            return $"{displayValue:F1}\n{unit}";
-        else if (displayValue >= 10)
-            return $"{displayValue:F2}\n{unit}";
-        else
-            return $"{displayValue:F3}\n{unit}";
+        return pressureUnits[currentUnitIndex];
     }
     
-    private float ConvertToCurrentUnit(float pressureInMPa)
+    public int GetCurrentUnitIndex()
     {
-        switch (GetCurrentUnit())
-        {
-            case "кгс/см²": return pressureInMPa * 10.1972f;
-            case "bar": return pressureInMPa * 10f;
-            case "psi": return pressureInMPa * 145.038f;
-            default: return pressureInMPa;
-        }
+        return currentUnitIndex;
     }
-    
-    // Обратное преобразование: из текущих единиц в МПа
-    private float ConvertFromCurrentUnit(float pressure)
+
+    public string GetAllUnits() // Если где-то используется
     {
-        switch (GetCurrentUnit())
-        {
-            case "кгс/см²": return pressure / 10.1972f;
-            case "bar": return pressure / 10f;
-            case "psi": return pressure / 145.038f;
-            default: return pressure;
-        }
+        return string.Join(",", pressureUnits);
     }
-    
-    public void SetPressure(float pressureInMPa)
-    {
-        currentPressure = pressureInMPa;
-    }
-    
-    // Метод для установки давления в текущих единицах
-    public void SetPressureInCurrentUnit(float pressure)
-    {
-        currentPressure = ConvertFromCurrentUnit(pressure);
-    }
-    
-    // Метод для получения давления в МПа
-    public float GetCurrentPressure()
-    {
-        return currentPressure;
-    }
-    
-    // Метод для получения давления в текущих единицах
-    public float GetCurrentPressureInDisplayUnits()
-    {
-        return ConvertToCurrentUnit(currentPressure);
-    }
-    
-    // Метод для получения давления в конкретных единицах
-    public float GetPressureInUnit(string unit)
-    {
-        switch (unit)
-        {
-            case "кгс/см²": return currentPressure * 10.1972f;
-            case "bar": return currentPressure * 10f;
-            case "psi": return currentPressure * 145.038f;
-            case "МПа": return currentPressure;
-            default: return currentPressure;
-        }
-    }
-    
-    // Метод для конвертации между единицами
-    public float ConvertPressure(float value, string fromUnit, string toUnit)
-    {
-        // Сначала конвертируем в МПа
-        float pressureInMPa;
-        switch (fromUnit)
-        {
-            case "кгс/см²": pressureInMPa = value / 10.1972f; break;
-            case "bar": pressureInMPa = value / 10f; break;
-            case "psi": pressureInMPa = value / 145.038f; break;
-            case "МПа": pressureInMPa = value; break;
-            default: pressureInMPa = value; break;
-        }
-        
-        // Затем конвертируем в целевую единицу
-        switch (toUnit)
-        {
-            case "кгс/см²": return pressureInMPa * 10.1972f;
-            case "bar": return pressureInMPa * 10f;
-            case "psi": return pressureInMPa * 145.038f;
-            case "МПа": return pressureInMPa;
-            default: return pressureInMPa;
-        }
-    }
-    
-    public string GetCurrentUnit() => pressureUnits[currentUnitIndex];
-    
-    // Метод для установки конкретной единицы измерения
+
     public void SetUnit(string unit)
     {
         for (int i = 0; i < pressureUnits.Length; i++)
@@ -180,46 +177,33 @@ public class PressureMeasurement : MonoBehaviour
             }
         }
     }
-    
-    // Метод для получения индекса текущей единицы
-    public int GetCurrentUnitIndex() => currentUnitIndex;
-    
-    // Метод для получения всех доступных единиц
-    public string[] GetAllUnits() => pressureUnits;
-    
-    public bool IsActive => isActive;
-    
-    // Метод для сброса давления
-    public void ResetPressure()
+
+    // Универсальный конвертер (используется и тут, и в MainController)
+    public float ConvertPressure(float value, string fromUnit, string toUnit)
     {
-        currentPressure = 0f;
+        // 1. В МПа
+        float valMPa = value;
+        if (fromUnit == "кгс/см²" || fromUnit == "кгс/см2") valMPa = value * 0.0980665f;
+        else if (fromUnit == "bar") valMPa = value * 0.1f;
+        else if (fromUnit == "psi") valMPa = value * 0.00689476f;
+        
+        // 2. В Целевую
+        if (toUnit == "МПа") return valMPa;
+        if (toUnit == "кгс/см²" || toUnit == "кгс/см2") return valMPa * 10.1972f;
+        if (toUnit == "bar") return valMPa * 10f;
+        if (toUnit == "psi") return valMPa * 145.038f;
+        
+        return valMPa;
+    }
+
+    private float ConvertToCurrentUnit(float pressureInMPa)
+    {
+        return ConvertPressure(pressureInMPa, BaseUnit, GetCurrentUnit());
     }
     
-    // Метод для добавления давления (например, при накачке)
-    public void AddPressure(float pressureInMPa)
+    // Метод для обратной совместимости, если кто-то вызывает ConvertFromCurrentUnit
+    public float ConvertFromCurrentUnit(float pressure)
     {
-        currentPressure += pressureInMPa;
-        if (currentPressure < 0) currentPressure = 0;
-    }
-    
-    // Метод для уменьшения давления (например, при сбросе)
-    public void ReleasePressure(float pressureInMPa)
-    {
-        currentPressure -= pressureInMPa;
-        if (currentPressure < 0) currentPressure = 0;
-    }
-    
-    // Метод для проверки, находится ли давление в определенном диапазоне
-    public bool IsPressureInRange(float minPressureMPa, float maxPressureMPa)
-    {
-        return currentPressure >= minPressureMPa && currentPressure <= maxPressureMPa;
-    }
-    
-    // Метод для форматированного вывода давления с указанным количеством знаков
-    public string GetFormattedPressure(int decimalPlaces = 2)
-    {
-        float displayValue = ConvertToCurrentUnit(currentPressure);
-        string unit = GetCurrentUnit();
-        return $"{displayValue.ToString($"F{decimalPlaces}")} {unit}";
+        return ConvertPressure(pressure, GetCurrentUnit(), BaseUnit);
     }
 }

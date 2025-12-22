@@ -1,14 +1,17 @@
 using UnityEngine;
 using System;
 using System.Text;
+using IKCSU260.Display;
+using IKCSU260.Input;
+using Pressure;
 using Random = UnityEngine.Random;
 
 public class IKCSU260_MainController : MonoBehaviour
 {
     [Header("Ссылки")]
-    [SerializeField] private IKCSU260_DisplayManager displayManager;
+    [SerializeField] private DisplayManager displayManager;
     [SerializeField] private IKCSU260_MenuSystem menuSystem;
-    [SerializeField] private IKCSU260_InputHandler inputHandler;
+    [SerializeField] private InputHandler inputHandler;
     [SerializeField] private PressureMeasurement pressureMeasurement;
     [SerializeField] private PressureDataBridge pressureBridge;
 

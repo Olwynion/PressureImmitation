@@ -1,72 +1,75 @@
 ﻿using TMPro;
 using UnityEngine;
 
-public static class DisplayUIExtensions
+namespace IKCSU260.Display
 {
-    /// <summary>
-    /// Безопасная установка текста (проверка на null внутри).
-    /// </summary>
-    public static void SetTextSafe(this TextMeshProUGUI element, string text)
+    public static class DisplayUIExtensions
     {
-        if (element != null) element.text = text ?? "";
-    }
-
-    /// <summary>
-    /// Безопасная установка цвета.
-    /// </summary>
-    public static void SetColorSafe(this TextMeshProUGUI element, Color color)
-    {
-        if (element != null) element.color = color;
-    }
-
-    /// <summary>
-    /// Базовая настройка элемента (шрифт, выравнивание, цвет).
-    /// </summary>
-    public static void SetupStyle(this TextMeshProUGUI element, int fontSize, Color color, TextAlignmentOptions alignment)
-    {
-        if (element == null) return;
-        
-        element.fontSize = fontSize;
-        element.color = color;
-        element.alignment = alignment;
-    }
-
-    /// <summary>
-    /// Расширенная настройка для главного экрана (отступы, перенос слов).
-    /// </summary>
-    public static void SetupMainScreenStyle(this TextMeshProUGUI element, 
-        float fontSize, 
-        FontStyles style, 
-        TextAlignmentOptions align, 
-        Vector4 margin, 
-        bool wordWrap, 
-        bool autoSize)
-    {
-        if (element == null) return;
-
-        element.fontSize = fontSize;
-        element.fontStyle = style;
-        element.alignment = align;
-        element.margin = margin;
-        element.enableWordWrapping = wordWrap;
-        element.enableAutoSizing = autoSize;
-        element.overflowMode = TextOverflowModes.Overflow;
-    }
-
-    /// <summary>
-    /// Специфичная настройка якорей для индикатора (вынесена из Initialize).
-    /// </summary>
-    public static void ConfigureCustomAnchors(this TextMeshProUGUI element)
-    {
-        if (element == null) return;
-
-        var r = element.rectTransform;
-        if (r != null)
+        /// <summary>
+        /// Безопасная установка текста (проверка на null внутри).
+        /// </summary>
+        public static void SetTextSafe(this TextMeshProUGUI element, string text)
         {
-            r.anchorMin = Vector2.right; // (1, 0)
-            r.anchorMax = Vector2.right;
-            r.pivot = Vector2.right;
-            r.anchoredPosition = new Vector2(-12f, 8f);
+            if (element != null) element.text = text ?? "";
+        }
+
+        /// <summary>
+        /// Безопасная установка цвета.
+        /// </summary>
+        public static void SetColorSafe(this TextMeshProUGUI element, Color color)
+        {
+            if (element != null) element.color = color;
+        }
+
+        /// <summary>
+        /// Базовая настройка элемента (шрифт, выравнивание, цвет).
+        /// </summary>
+        public static void SetupStyle(this TextMeshProUGUI element, int fontSize, Color color, TextAlignmentOptions alignment)
+        {
+            if (element == null) return;
+        
+            element.fontSize = fontSize;
+            element.color = color;
+            element.alignment = alignment;
+        }
+
+        /// <summary>
+        /// Расширенная настройка для главного экрана (отступы, перенос слов).
+        /// </summary>
+        public static void SetupMainScreenStyle(this TextMeshProUGUI element, 
+            float fontSize, 
+            FontStyles style, 
+            TextAlignmentOptions align, 
+            Vector4 margin, 
+            bool wordWrap, 
+            bool autoSize)
+        {
+            if (element == null) return;
+
+            element.fontSize = fontSize;
+            element.fontStyle = style;
+            element.alignment = align;
+            element.margin = margin;
+            element.enableWordWrapping = wordWrap;
+            element.enableAutoSizing = autoSize;
+            element.overflowMode = TextOverflowModes.Overflow;
+        }
+
+        /// <summary>
+        /// Специфичная настройка якорей для индикатора (вынесена из Initialize).
+        /// </summary>
+        public static void ConfigureCustomAnchors(this TextMeshProUGUI element)
+        {
+            if (element == null) return;
+
+            var r = element.rectTransform;
+            if (r != null)
+            {
+                r.anchorMin = Vector2.right; // (1, 0)
+                r.anchorMax = Vector2.right;
+                r.pivot = Vector2.right;
+                r.anchoredPosition = new Vector2(-12f, 8f);
+            }
         }
     }
 }

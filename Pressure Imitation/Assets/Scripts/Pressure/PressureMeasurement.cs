@@ -1,11 +1,12 @@
 using UnityEngine;
 using System.Collections.Generic;
+using IKCSU260.Menu;
 
 public class PressureMeasurement : MonoBehaviour
 {
     [Header("Settings")]
     [SerializeField] private string[] pressureUnits = { "МПа", "кгс/см²", "bar", "psi" };
-    [SerializeField] private IKCSU260_MenuSystem menuSystem; // Ссылка на меню
+    [SerializeField] private MenuSystem menuSystem; // Ссылка на меню
 
     // --- Внутренние данные ---
     private float _rawPressure = 0f; // Мгновенное физическое давление
@@ -48,7 +49,7 @@ public class PressureMeasurement : MonoBehaviour
         isActive = false;
         
         if (menuSystem == null) 
-            menuSystem = FindObjectOfType<IKCSU260_MenuSystem>();
+            menuSystem = FindObjectOfType<MenuSystem>();
     }
 
     // --- Управление состоянием ---

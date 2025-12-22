@@ -7,7 +7,7 @@ public class PressureMeasurement : MonoBehaviour
     [SerializeField] private float currentPressure = 0f;
     public float CurrentPressure => currentPressure;
     public string BaseUnit => "МПа";
-    public float CurrentCurrent  { get; private set; }  // мА, считывается из входа
+    public float CurrentCurrent  { get; set; }  // мА, считывается из входа
     
     private int currentUnitIndex = 0;
     private bool isActive = false;

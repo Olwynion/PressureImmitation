@@ -26,6 +26,10 @@ public class IKCSU260_MainController : MonoBehaviour
     
     // Защита от рекурсии в RenderMenu
     private bool _isRenderingMenu = false;
+    
+    private float _displayUpdateTimer = 0f;
+    private float _cachedSimulatedCurrent = 4f; 
+    private const float UPDATE_INTERVAL = 0.3f; // Частота обновления экрана (0.3с = комфортно для глаз)
 
     private string currentInput;
     private DateTime currentTime;
@@ -490,6 +494,7 @@ public class IKCSU260_MainController : MonoBehaviour
     {
         var calData = menuSystem.GetCalibrationData();
 
+        // --- Проверки безопасности ---
         if (calData == null || calData.calibrationPoints == null || calData.calibrationPoints.Count == 0)
         {
             currentState = AppState.Calibration;
@@ -507,22 +512,74 @@ public class IKCSU260_MainController : MonoBehaviour
         if (calData.currentCalibrationStep >= calData.calibrationPoints.Count)
             calData.currentCalibrationStep = calData.calibrationPoints.Count - 1;
 
-        var pt = calData.calibrationPoints[calData.currentCalibrationStep];
+        // --- Логика стабилизации и эмуляции ---
+        
+        // Получаем чистое физическое давление (оно нужно всегда для расчетов)
+        float rawPressure = pressureMeasurement.CurrentPressure; // МПа
+        float cleanPressureInTestUnits = pressureMeasurement.ConvertPressure(
+            rawPressure,
+            pressureMeasurement.BaseUnit,
+            calData.testSensorUnit
+        );
 
+        // Таймер обновления "грязных" данных (чтобы шум не скакал каждый кадр)
+        _displayUpdateTimer += Time.deltaTime;
+
+        if (_displayUpdateTimer >= UPDATE_INTERVAL)
+        {
+            _displayUpdateTimer = 0f;
+
+            // 1. Спрашиваем эмулятор (добавляем шум и погрешность)
+            var ptCurrent = calData.calibrationPoints[calData.currentCalibrationStep];
+            bool isForward = !ptCurrent.forwardCompleted;
+            
+            float dirtyPressure = testSensorEmulator.GetTestSensorReading(
+                cleanPressureInTestUnits, 
+                calData.testSensorUnit, 
+                isForward
+            );
+
+            // 2. Пересчитываем в ток
+            float pLow = calData.lowerLimit;
+            float pUp = calData.upperLimit;
+            float pSp = pUp - pLow;
+            if (pSp < 0.0001f) pSp = 1f;
+
+            float k_emu = Mathf.Clamp01((dirtyPressure - pLow) / pSp);
+            
+            // 3. Сохраняем в кэш и применяем
+            // (Для 4-20 мА)
+            _cachedSimulatedCurrent = 4f + (16f * k_emu);
+            pressureMeasurement.CurrentCurrent = _cachedSimulatedCurrent;
+        }
+        else
+        {
+            // В паузах между обновлениями держим старое значение тока (чтобы цифры стояли)
+            // Но! Если давление РЕЗКО изменилось (качаем помпой), нам нужно сдвинуть показания,
+            // сохраняя старую ошибку (шум).
+            
+            // Упрощенный вариант: просто держим значение.
+            // При интервале 0.2-0.3с задержка будет незаметна глазу при накачке.
+            pressureMeasurement.CurrentCurrent = _cachedSimulatedCurrent;
+        }
+
+        // --- Отрисовка интерфейса ---
+
+        var pt = calData.calibrationPoints[calData.currentCalibrationStep];
         string direction = pt.forwardCompleted ? "ОБРАТНЫЙ ХОД" : "ПРЯМОЙ ХОД";
         int step  = calData.currentCalibrationStep + 1;
         int total = calData.calibrationPoints.Count;
 
-        // 1) Эталонное фактическое давление (МПа -> refSensorUnit)
-        float rawPressure = pressureMeasurement.CurrentPressure; // МПа
-        float refPressure = pressureMeasurement.ConvertPressure(
+        // 1) Эталонное фактическое давление (Ref Fact)
+        // Используем rawPressure (свежее), но конвертируем для дисплея
+        float refPressureDisplay = pressureMeasurement.ConvertPressure(
             rawPressure,
             pressureMeasurement.BaseUnit,
             calData.refSensorUnit
         );
-        string refStr = refPressure.ToString("F4");
+        string refStr = refPressureDisplay.ToString("F4");
 
-        // 2) Целевая точка по эталону (Рэт. зад.) – targetPressure в единицах эталона
+        // 2) Целевая точка (Ref Zad)
         float targetRef = pressureMeasurement.ConvertPressure(
             pt.targetPressure,
             calData.testSensorUnit,
@@ -530,29 +587,28 @@ public class IKCSU260_MainController : MonoBehaviour
         );
         string targetRefStr = targetRef.ToString("F3");
 
-        // 3) Измеренный ток поверяемого датчика
-        float measuredCurrent = pressureMeasurement.CurrentCurrent; // мА
+        // 3) Измеренный ток (уже стабилизированный)
+        float measuredCurrent = pressureMeasurement.CurrentCurrent; 
         string curStr = measuredCurrent.ToString("F2");
 
-        // 4) Давление поверяемого датчика Pизм (из тока, в testSensorUnit)
-        float pLower = calData.lowerLimit; // НП в testSensorUnit
-        float pUpper = calData.upperLimit; // ВП в testSensorUnit
+        // 4) Давление поверяемого датчика Pизм (рассчитываем из тока)
+        float pLower = calData.lowerLimit;
+        float pUpper = calData.upperLimit;
         float pSpan  = pUpper - pLower;
 
         float pMeas = pLower;
-        if (calData.outputSignal == "4-20 мА")
+        if (calData.outputSignal == "4-20 мА" || calData.outputSignal == "4-20" || true) // true для упрощения, если один тип
         {
             float k = Mathf.Clamp01((measuredCurrent - 4f) / 16f);
             pMeas = pLower + pSpan * k;
         }
         string pMeasStr = pMeas.ToString("F4");
 
-        // 5) Погрешность, % диапазона — ОТ ЗАДАНИЯ ТОЧКИ, а не от Рэт. факта
-        // pt.targetPressure уже в единицах ПД (testSensorUnit)
-        float pSet = pt.targetPressure;          // Pзад в ед. ПД
-        float absErr    = Mathf.Abs(pMeas - pSet);
+        // 5) Погрешность (относительно эталона)
+        // Pизм (с шумом) минус Pэталон (чистый)
+        float absErr = Mathf.Abs(pMeas - cleanPressureInTestUnits);
         float errPercent = (pSpan > 0.0001f) ? (absErr / pSpan * 100f) : 0f;
-        string errStr   = errPercent.ToString("F2");
+        string errStr = errPercent.ToString("F2");
 
         string text =
             $"Поверка ЭПД ({direction})\n" +

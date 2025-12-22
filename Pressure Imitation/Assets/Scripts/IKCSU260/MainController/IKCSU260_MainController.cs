@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using IKCSU260.Display;
 using IKCSU260.Input;
@@ -10,6 +11,7 @@ namespace IKCSU260.MainController
 {
     public class MainController : MonoBehaviour
     {
+        #region Inspector References
         [Header("Ссылки")]
         [SerializeField] private DisplayManager displayManager;
         [SerializeField] private MenuSystem menuSystem;
@@ -19,40 +21,46 @@ namespace IKCSU260.MainController
 
         [Header("Эмуляция")]
         [SerializeField] private TestSensorEmulator testSensorEmulator;
+        #endregion
 
-        // --- Флаги и состояния ---
+        #region Constants & Fields
+        private const float DISPLAY_UPDATE_INTERVAL = 0.3f;
+        
+        // Флаги состояния
         private bool isPowerOn = false;
         private bool isBacklightOn = true;
-        private bool isArchiving = false;
-        private bool isEditingNumber = false;
         private bool isEditingRange = false;
         private bool editingUpperLimit = false;
-        private const string BASE_PRESSURE_UNIT = "МПа";
-    
-        // Защита от рекурсии в RenderMenu
-        private bool _isRenderingMenu = false;
-    
+        private bool isEditingNumber = false; 
+
+        // Переменные времени выполнения
+        private AppState currentState = AppState.Off;
+        private string currentInput = "";
+        private string tempInputString = ""; // Буфер для ввода настроек
+        
         private float _displayUpdateTimer = 0f;
-        private float _cachedSimulatedCurrent = 4f; 
-        private const float UPDATE_INTERVAL = 0.3f; // Частота обновления экрана (0.3с = комфортно для глаз)
+        private float _cachedSimulatedCurrent = 4f;
+        private float messageTimer = 0f;
+        
+        // Защита рендеринга
+        private bool _isRenderingMenu = false;
 
-        private string currentInput;
-        private DateTime currentTime;
-    
-        // В начале класса MainController
-        private string tempInputString = ""; // Буфер для ввода чисел/времени
-        private float messageTimer = 0f;     // Таймер для временных сообщений
+        // Навигация архива
+        private int archiveScrollIndex = 0;
+        private int selectedArchiveIndex = 0;
+        private MenuSystem.ArchiveRecord currentRecord = null;
+        #endregion
 
-
+        #region Enums
         public enum AppState
         {
-            Off, MainMenu, Measurement, Calibration, Editing, RangeSetup, CalibrationProcess, ArchiveRecordView,
-            SetupAverage, SetupPrecision, SetupTime, SetupDate, SetupContrast, InfoView, TemporaryMessage, ArchiveList
+            Off, MainMenu, Measurement, Calibration, RangeSetup, CalibrationProcess, 
+            Editing, ArchiveList, ArchiveRecordView, InfoView, TemporaryMessage,
+            SetupAverage, SetupPrecision, SetupTime, SetupDate, SetupContrast
         }
+        #endregion
 
-
-        private AppState currentState = AppState.Off;
-
+        #region Unity Lifecycle
         private void Start()
         {
             InitializeSystems();
@@ -63,53 +71,21 @@ namespace IKCSU260.MainController
         {
             if (!isPowerOn) return;
 
-            FixMenuState();
-            UpdateTime();
-
-            if (pressureMeasurement.IsActive())
-            {
-                pressureMeasurement.UpdateMeasurement(Time.deltaTime);
-            }
-        
-            if (currentState == AppState.TemporaryMessage)
-            {
-                messageTimer -= Time.deltaTime;
-                if (messageTimer <= 0)
-                {
-                    // Возвращаемся в меню или куда надо
-                    currentState = AppState.MainMenu; 
-                    // А лучше запоминать prevState, но для простоты MainMenu
-                    RenderMenu();
-                }
-                return; // Не рисуем ничего другого
-            }
-        
-            // Режим измерения: обновляем постоянно
-            if (currentState == AppState.Measurement)
-            {
-                displayManager.DisplayText(pressureMeasurement.GetDisplayText(), true, false);
-            }
-    
-            // !!! ДОБАВИТЬ ЭТО !!!
-            // Режим ПОВЕРКИ: обновляем экран постоянно, чтобы видеть "живое" давление
-            else if (currentState == AppState.CalibrationProcess)
-            {
-                UpdateCalibrationDisplay(); 
-            }
-
-            if (pressureBridge != null)
-            {
-                pressureBridge.UpdatePressure();
-            }
+            ValidateState();
+            UpdateDeviceTime();
+            UpdateMeasurementLogic();
+            HandleTemporaryMessage();
+            UpdateRealtimeDisplay();
         }
+        #endregion
 
+        #region Initialization
         private void InitializeSystems()
         {
             displayManager.Initialize();
             menuSystem.Initialize();
             inputHandler.Initialize();
             pressureMeasurement.Initialize();
-            currentTime = DateTime.Now;
             UpdateBatteryIndicator();
         }
 
@@ -117,174 +93,118 @@ namespace IKCSU260.MainController
         {
             inputHandler.OnPowerButton += TogglePower;
             inputHandler.OnBacklightButton += ToggleBacklight;
-            inputHandler.OnArchiveButton += HandleRecButton;
-        
+            inputHandler.OnArchiveButton += HandleArchiveButton;
             inputHandler.OnUpButton += HandleUpButton;
             inputHandler.OnDownButton += HandleDownButton;
             inputHandler.OnEnterButton += HandleEnterButton;
             inputHandler.OnEscapeButton += HandleEscapeButton;
-        
             inputHandler.OnNextStepButton += HandleNextStepButton;
-            inputHandler.OnSpecialButton += HandleSpecialButton;
+            inputHandler.OnSpecialButton += () => { };
             inputHandler.OnFastButton += HandleFastButton;
-        
             inputHandler.OnDigitButton += HandleDigitButton;
-            inputHandler.OnMinusButton += HandleMinusButton;
+            inputHandler.OnMinusButton += () => { };
             inputHandler.OnShiftButton += HandleShiftButton;
         }
+        #endregion
 
-        // --------------------------------------------------------------------------
-        // ГЛАВНЫЙ МЕТОД ОТРИСОВКИ (Safe Render)
-        // --------------------------------------------------------------------------
+        #region Main Loop Logic
+        private void ValidateState()
+        {
+            // Синхронизация состояний меню и контроллера
+            if (menuSystem.IsInResultsMode && currentState != AppState.Calibration)
+            {
+                currentState = AppState.Calibration;
+            }
+        }
+
+        private void UpdateDeviceTime()
+        {
+            DateTime devTime = menuSystem.GetDeviceTime();
+            displayManager.UpdateTime(devTime.ToString("HH:mm"));
+        }
+
+        private void UpdateMeasurementLogic()
+        {
+            if (pressureMeasurement.IsActive())
+            {
+                pressureMeasurement.UpdateMeasurement(Time.deltaTime);
+            }
+            if (pressureBridge != null)
+            {
+                pressureBridge.UpdatePressure();
+            }
+        }
+
+        private void HandleTemporaryMessage()
+        {
+            if (currentState == AppState.TemporaryMessage)
+            {
+                messageTimer -= Time.deltaTime;
+                if (messageTimer <= 0)
+                {
+                    currentState = AppState.MainMenu;
+                    RenderMenu();
+                }
+            }
+        }
+
+        private void UpdateRealtimeDisplay()
+        {
+            if (currentState == AppState.TemporaryMessage) return;
+
+            if (currentState == AppState.Measurement)
+            {
+                displayManager.DisplayText(pressureMeasurement.GetDisplayText(), true, false);
+            }
+            else if (currentState == AppState.CalibrationProcess)
+            {
+                UpdateCalibrationDisplay();
+            }
+        }
+        #endregion
+
+        #region Rendering
         private void RenderMenu()
         {
-            // Защита от рекурсивного вызова
-            if (_isRenderingMenu) return;
+            if (_isRenderingMenu || !isPowerOn || currentState == AppState.TemporaryMessage) return;
+            
             _isRenderingMenu = true;
-
             try
             {
-                if (currentState == AppState.ArchiveList)
+                switch (currentState)
                 {
-                    var records = menuSystem.GetArchiveRecords();
-                    if (records.Count == 0)
-                    {
-                        displayManager.DisplayText("АРХИВ ПУСТ", false, false);
-                        return;
-                    }
-
-                    // Рисуем список (упрощенно: 3-4 записи на экран)
-                    StringBuilder sb = new StringBuilder();
-                    sb.AppendLine("АРХИВ ЗАПИСЕЙ");
-        
-                    int start = archiveScrollIndex;
-                    int end = Mathf.Min(start + 4, records.Count); // 4 строки макс
-
-                    for (int i = start; i < end; i++)
-                    {
-                        string prefix = (i == selectedArchiveIndex) ? ">" : " ";
-                        var r = records[i];
-                        // Формат: > 01.01 12:00 Поверка
-                        sb.AppendLine($"{prefix} {r.timestamp:dd.MM HH:mm} {r.title}");
-                    }
-        
-                    // Индикаторы прокрутки
-                    string arrows = "";
-                    if (archiveScrollIndex > 0) arrows += "▲";
-                    if (end < records.Count) arrows += "▼";
-        
-                    displayManager.DisplayText(sb.ToString(), false, true); // true = режим меню (моноширинный)
-                    displayManager.SetIndicatorText(arrows);
-                    return;
-                }
-
-                if (currentState == AppState.ArchiveRecordView)
-                {
-                    if (currentRecord != null)
-                    {
-                        string view = $"ЗАПИСЬ #{currentRecord.id}\n" +
-                                      $"{currentRecord.timestamp:dd.MM.yyyy HH:mm}\n" +
-                                      "----------------\n" +
-                                      currentRecord.fullData;
-                        displayManager.DisplayText(view, false, false);
-                    }
-                    return;
-                }
-            
-                // Если прибор выключен — ничего не рисуем
-                if (currentState == AppState.Off) return;
-
-                // Если это временное сообщение (например, "Сохранено"), не перерисовываем
-                if (currentState == AppState.TemporaryMessage) return;
-
-                // --- 1. ОБРАБОТКА СПЕЦИАЛЬНЫХ ЭКРАНОВ НАСТРОЙКИ ---
-            
-                // Настройка усреднения
-                if (currentState == AppState.SetupAverage)
-                {
-                    string avgTxt = $"Усреднение\nВведите [1..100]:\n> {tempInputString}";
-                    displayManager.DisplayText(avgTxt, false, false);
-                    return;
-                }
-
-                // Настройка точности
-                if (currentState == AppState.SetupPrecision)
-                {
-                    string precTxt = $"Точность\nВведите [0..4]:\n> {tempInputString}";
-                    displayManager.DisplayText(precTxt, false, false);
-                    return;
-                }
-
-                // Настройка времени (формат ввода HHmmss)
-                if (currentState == AppState.SetupTime)
-                {
-                    string t = tempInputString.PadRight(6, '_');
-                    string tFmt = $"{t[0]}{t[1]}:{t[2]}{t[3]}:{t[4]}{t[5]}";
-                    displayManager.DisplayText($"Время\n{tFmt}", false, false);
-                    return;
-                }
-
-                // Настройка даты (формат ввода ddMMyyyy)
-                if (currentState == AppState.SetupDate)
-                {
-                    string d = tempInputString.PadRight(8, '_');
-                    // Проверка длины, чтобы не вылететь за границы массива
-                    if (d.Length < 8) d = new string('_', 8);
-                
-                    string dFmt = $"{d[0]}{d[1]}.{d[2]}{d[3]}.{d[4]}{d[5]}{d[6]}{d[7]}";
-                    displayManager.DisplayText($"Дата\n{dFmt}", false, false);
-                    return;
-                }
-
-                // Настройка контраста
-                if (currentState == AppState.SetupContrast)
-                {
-                    int contrast = menuSystem.GetSettings().contrast;
-                    displayManager.DisplayText($"Контраст: {contrast}%\nНажмите Вверх/Вниз\nдля изменения", false, false);
-                    return;
-                }
-
-                // Информационный экран
-                if (currentState == AppState.InfoView)
-                {
-                    displayManager.DisplayText("О приборе\nИКСУ-260Ex\nSW 1.2 PCB 1.3\nwww.elemer.ru", false, false);
-                    return;
-                }
-
-                // Редактирование диапазона (Range Setup)
-                if (currentState == AppState.RangeSetup)
-                {
-                    // Здесь логика отрисовки уже есть внутри UpdateRangeSetupDisplay, 
-                    // но если RenderMenu вызывается принудительно, можно вызвать его снова.
-                    // UpdateRangeSetupDisplay(); // Обычно вызывается при вводе цифр
-                    return; 
-                }
-
-                // --- 2. СТАНДАРТНОЕ МЕНЮ И РЕЗУЛЬТАТЫ ---
-
-                bool isResults = menuSystem.IsInResultsMode;
-                bool isMenu = !isResults; // Если мы в результатах, то это не обычное меню
-
-                // Если мы в режиме результатов (просмотр таблицы)
-                if (isResults)
-                {
-                    // Отображаем текущую страницу результатов
-                    string resultText = menuSystem.GetCurrentDisplayText();
-                    string indicator = menuSystem.GetIndicatorText(); // "1/4" и т.д.
-                
-                    displayManager.DisplayText(resultText, false, false);
-                    displayManager.SetIndicatorText(indicator);
-                }
-                else
-                {
-                    // Обычное навигационное меню
-                    // 3 строки пунктов + заголовок
-                    string menuText = menuSystem.GetCurrentDisplayText();
-                    string indicators = menuSystem.GetIndicatorText(); // Стрелочки прокрутки
-                
-                    // Третий аргумент true говорит DisplayManager'у, что это именно Меню (для форматирования)
-                    displayManager.DisplayText(menuText, false, true);
-                    displayManager.SetIndicatorText(indicators);
+                    case AppState.ArchiveList:
+                        RenderArchiveList();
+                        break;
+                    case AppState.ArchiveRecordView:
+                        RenderArchiveRecord();
+                        break;
+                    case AppState.SetupAverage:
+                        RenderSetupInput("Усреднение", "Введите [1..100]:", tempInputString);
+                        break;
+                    case AppState.SetupPrecision:
+                        RenderSetupInput("Точность", "Введите [0..4]:", tempInputString);
+                        break;
+                    case AppState.SetupTime:
+                        RenderTimeSetup();
+                        break;
+                    case AppState.SetupDate:
+                        RenderDateSetup();
+                        break;
+                    case AppState.SetupContrast:
+                        RenderContrastSetup();
+                        break;
+                    case AppState.InfoView:
+                        displayManager.DisplayText("О приборе\nИКСУ-260Ex\nSW 1.2 PCB 1.3\nwww.elemer.ru", false, false);
+                        break;
+                    case AppState.RangeSetup:
+                        // UpdateRangeSetupDisplay вызывается отдельно при вводе
+                        break;
+                    case AppState.Off:
+                        break;
+                    default:
+                        RenderStandardMenu();
+                        break;
                 }
             }
             finally
@@ -293,12 +213,166 @@ namespace IKCSU260.MainController
             }
         }
 
-        // --- Обработчики кнопок ---
+        private void RenderStandardMenu()
+        {
+            bool isResults = menuSystem.IsInResultsMode;
+            string text = menuSystem.GetCurrentDisplayText();
+            string indicators = menuSystem.GetIndicatorText();
+            
+            displayManager.DisplayText(text, false, !isResults);
+            displayManager.SetIndicatorText(indicators);
+        }
 
+        private void RenderArchiveList()
+        {
+            var records = menuSystem.GetArchiveRecords();
+            if (records.Count == 0)
+            {
+                displayManager.DisplayText("АРХИВ ПУСТ", false, false);
+                return;
+            }
+
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("АРХИВ ЗАПИСЕЙ");
+
+            int end = Mathf.Min(archiveScrollIndex + 4, records.Count);
+            for (int i = archiveScrollIndex; i < end; i++)
+            {
+                string prefix = (i == selectedArchiveIndex) ? ">" : " ";
+                var r = records[i];
+                sb.AppendLine($"{prefix} {r.timestamp:dd.MM HH:mm} {r.title}");
+            }
+
+            string arrows = "";
+            if (archiveScrollIndex > 0) arrows += "▲";
+            if (end < records.Count) arrows += "▼";
+
+            displayManager.DisplayText(sb.ToString(), false, true);
+            displayManager.SetIndicatorText(arrows);
+        }
+
+        private void RenderArchiveRecord()
+        {
+            if (currentRecord == null) return;
+            string view = $"ЗАПИСЬ #{currentRecord.id}\n" +
+                          $"{currentRecord.timestamp:dd.MM.yyyy HH:mm}\n" +
+                          "----------------\n" +
+                          currentRecord.fullData;
+            displayManager.DisplayText(view, false, false);
+        }
+
+        private void RenderSetupInput(string title, string subtitle, string value)
+        {
+            displayManager.DisplayText($"{title}\n{subtitle}\n> {value}", false, false);
+        }
+
+        private void RenderTimeSetup()
+        {
+            string t = tempInputString.PadRight(6, '_');
+            string tFmt = $"{t[0]}{t[1]}:{t[2]}{t[3]}:{t[4]}{t[5]}";
+            displayManager.DisplayText($"Время\n{tFmt}", false, false);
+        }
+
+        private void RenderDateSetup()
+        {
+            string d = tempInputString.PadRight(8, '_');
+            if (d.Length < 8) d = new string('_', 8);
+            string dFmt = $"{d[0]}{d[1]}.{d[2]}{d[3]}.{d[4]}{d[5]}{d[6]}{d[7]}";
+            displayManager.DisplayText($"Дата\n{dFmt}", false, false);
+        }
+
+        private void RenderContrastSetup()
+        {
+            int contrast = menuSystem.GetSettings().contrast;
+            displayManager.DisplayText($"Контраст: {contrast}%\nНажмите Вверх/Вниз\nдля изменения", false, false);
+        }
+        
+        private void UpdateRangeSetupDisplay()
+        {
+            var calData = menuSystem.GetCalibrationData();
+            string editingText = editingUpperLimit ? "Верхний предел:" : "Нижний предел:";
+            string navHint = "(↑↓ для смены)";
+            
+            string text = $"УСТАНОВКА ПРЕДЕЛОВ\n\n" +
+                          $"НПИ: {calData.lowerLimit:F1} {calData.testSensorUnit}\n" +
+                          $"ВПИ: {calData.upperLimit:F1} {calData.testSensorUnit}\n\n" +
+                          $"{editingText} {currentInput}\n" +
+                          $"{navHint}\n" +
+                          $"Enter - ввод, Esc - отмена";
+
+            displayManager.DisplayText(text, false, false);
+        }
+
+        private void UpdateCalibrationDisplay()
+        {
+            var calData = menuSystem.GetCalibrationData();
+            if (calData == null || !calData.isCalibrationActive || calData.calibrationPoints == null)
+            {
+                currentState = AppState.Calibration;
+                RenderMenu();
+                return;
+            }
+
+            int stepIndex = Mathf.Clamp(calData.currentCalibrationStep, 0, calData.calibrationPoints.Count - 1);
+            var pt = calData.calibrationPoints[stepIndex];
+
+            // --- Расчеты давления и тока ---
+            float rawPressure = pressureMeasurement.CurrentPressure;
+            float cleanPressureInTestUnits = pressureMeasurement.ConvertPressure(rawPressure, pressureMeasurement.BaseUnit, calData.testSensorUnit);
+
+            UpdateSimulatedCurrent(calData, cleanPressureInTestUnits, pt);
+
+            // --- Форматирование вывода ---
+            int precision = menuSystem.GetSettings().precision;
+            string fmt = "F" + precision;
+
+            float refPressureDisplay = pressureMeasurement.ConvertPressure(rawPressure, pressureMeasurement.BaseUnit, calData.refSensorUnit);
+            float targetRef = pressureMeasurement.ConvertPressure(pt.targetPressure, calData.testSensorUnit, calData.refSensorUnit);
+            
+            float pSpan = calData.upperLimit - calData.lowerLimit;
+            float k = Mathf.Clamp01((_cachedSimulatedCurrent - 4f) / 16f);
+            float pMeas = calData.lowerLimit + pSpan * k;
+
+            float absErr = Mathf.Abs(pMeas - cleanPressureInTestUnits);
+            float errPercent = (Mathf.Abs(pSpan) > 0.0001f) ? (absErr / pSpan * 100f) : 0f;
+
+            string direction = pt.forwardCompleted ? "ОБРАТНЫЙ ХОД" : "ПРЯМОЙ ХОД";
+            
+            string text = $"Поверка ЭПД ({direction})\n" +
+                          $"Точка {stepIndex + 1}/{calData.calibrationPoints.Count}\n\n" +
+                          $"Рэт. зад.: {targetRef.ToString(fmt)} {calData.refSensorUnit}\n" +
+                          $"Рэт. факт: {refPressureDisplay.ToString(fmt)} {calData.refSensorUnit}\n" +
+                          $"Iизм:      {_cachedSimulatedCurrent:F2} мА\n" +
+                          $"Pизм:      {pMeas.ToString(fmt)} {calData.testSensorUnit}\n" +
+                          $"Погр.:     {errPercent:F2}%\n";
+
+            displayManager.DisplayText(text, false, false);
+            displayManager.UpdateStatus("Поверка активна");
+        }
+
+        private void UpdateSimulatedCurrent(MenuSystem.CalibrationData calData, float cleanPressure, MenuSystem.CalibrationPoint pt)
+        {
+            _displayUpdateTimer += Time.deltaTime;
+            if (_displayUpdateTimer >= DISPLAY_UPDATE_INTERVAL)
+            {
+                _displayUpdateTimer = 0f;
+                bool isForward = !pt.forwardCompleted;
+                float dirtyPressure = testSensorEmulator.GetTestSensorReading(cleanPressure, calData.testSensorUnit, isForward);
+                
+                float pSpan = calData.upperLimit - calData.lowerLimit;
+                if (pSpan < 0.0001f) pSpan = 1f;
+
+                float k_emu = Mathf.Clamp01((dirtyPressure - calData.lowerLimit) / pSpan);
+                _cachedSimulatedCurrent = 4f + (16f * k_emu);
+            }
+            pressureMeasurement.CurrentCurrent = _cachedSimulatedCurrent;
+        }
+        #endregion
+
+        #region Input Handlers
         private void TogglePower()
         {
             isPowerOn = !isPowerOn;
-
             if (isPowerOn)
             {
                 currentState = AppState.MainMenu;
@@ -306,17 +380,13 @@ namespace IKCSU260.MainController
                 isEditingNumber = false;
                 currentInput = "";
                 menuSystem.ResetToMainMenu();
-            
-                RenderMenu();
                 displayManager.SetDisplayContrast(menuSystem.GetSettings().contrast);
                 displayManager.UpdateStatus("Готов к работе");
+                RenderMenu();
             }
             else
             {
                 currentState = AppState.Off;
-                isEditingRange = false;
-                isEditingNumber = false;
-                currentInput = "";
                 pressureMeasurement.StopMeasurement();
                 displayManager.ClearDisplay();
                 displayManager.UpdateStatus("");
@@ -329,475 +399,386 @@ namespace IKCSU260.MainController
             displayManager.SetBacklight(isBacklightOn);
         }
 
-        private void HandleRecButton()
+        private void HandleArchiveButton()
         {
-            // Работает только в режиме Измерения
-            if (currentState == AppState.Measurement)
-            {
-                // 1. Получаем текущие данные (сглаженные)
-                float pressure = pressureMeasurement.CurrentPressure;
-                string unit = pressureMeasurement.GetCurrentUnit();
-        
-                // Получаем ток (если нужно)
-                float current = pressureMeasurement.CurrentCurrent; 
-        
-                // Получаем настройки точности для форматирования
-                int prec = menuSystem.GetSettings().precision;
-                string pStr = pressure.ToString("F" + prec);
-                string iStr = current.ToString("F2");
+            if (currentState != AppState.Measurement) return;
 
-                // 2. Формируем данные для архива
-                // Заголовок в списке
-                string title = "Измерение"; 
-        
-                // Краткое описание в списке
-                string desc = $"{pStr} {unit}"; 
-        
-                // Полный текст при просмотре записи
-                StringBuilder fullData = new StringBuilder();
-                fullData.AppendLine($"Дата: {menuSystem.GetDeviceTime():dd.MM.yyyy HH:mm:ss}");
-                fullData.AppendLine($"Режим: Давление");
-                fullData.AppendLine($"Значение: {pStr} {unit}");
-                // Можно добавить ток, если он актуален
-                // fullData.AppendLine($"Ток: {iStr} мА");
+            // 1. Получаем сырые данные (обычно МПа)
+            float rawPressure = pressureMeasurement.CurrentPressure;
+            string currentUnit = pressureMeasurement.GetCurrentUnit();
+            
+            // 2. ИСПРАВЛЕНИЕ: Конвертируем в отображаемые единицы перед сохранением
+            float convertedPressure = pressureMeasurement.ConvertPressure(
+                rawPressure, 
+                pressureMeasurement.BaseUnit, 
+                currentUnit
+            );
 
-                // 3. Сохраняем в память
-                menuSystem.AddToArchive(title, desc, fullData.ToString());
+            // 3. Форматируем уже сконвертированное значение
+            string pStr = convertedPressure.ToString("F" + menuSystem.GetSettings().precision);
 
-                // 4. Визуальное подтверждение (мигание экрана)
-                // Вместо вывода текста "Сохранено"
-                displayManager.FlashDisplay(0.15f);
-            }
+            StringBuilder fullData = new StringBuilder();
+            fullData.AppendLine($"Дата: {menuSystem.GetDeviceTime():dd.MM.yyyy HH:mm:ss}");
+            fullData.AppendLine("Режим: Давление");
+            fullData.AppendLine($"Значение: {pStr} {currentUnit}");
+
+            menuSystem.AddToArchive("Измерение", $"{pStr} {currentUnit}", fullData.ToString());
+            displayManager.FlashDisplay(0.15f);
         }
 
-        private void HandleUpButton()
+        private void HandleUpButton() => HandleNavigation(true);
+        private void HandleDownButton() => HandleNavigation(false);
+
+        private void HandleNavigation(bool up)
         {
             if (currentState == AppState.ArchiveList)
             {
-                if (selectedArchiveIndex > 0)
-                {
-                    selectedArchiveIndex--;
-                    // Скроллинг
-                    if (selectedArchiveIndex < archiveScrollIndex)
-                        archiveScrollIndex = selectedArchiveIndex;
-                    RenderMenu();
-                }
-                return;
+                NavigateArchiveList(up);
             }
-        
-            if (currentState == AppState.ArchiveRecordView)
+            else if (currentState == AppState.ArchiveRecordView)
             {
-                var records = menuSystem.GetArchiveRecords();
-                if (records.Count == 0) return;
-
-                int currentIndex = records.IndexOf(currentRecord);
-        
-                // Циклический переход
-                if (currentIndex > 0)
-                {
-                    currentIndex--; // Обычный переход назад
-                }
-                else
-                {
-                    currentIndex = records.Count - 1; // Переход в конец (loop)
-                }
-
-                // Применяем
-                selectedArchiveIndex = currentIndex; // Синхронизация списка
-                EnterArchiveRecordView(records[currentIndex]);
-                return;
+                NavigateArchiveRecord(up);
             }
-        
-            if (currentState == AppState.SetupContrast)
+            else if (currentState == AppState.SetupContrast)
             {
-                var s = menuSystem.GetSettings();
-                if (s.contrast < 100)
-                {
-                    s.contrast += 5;
-            
-                    // ВЫЗОВ ОБНОВЛЕНИЯ ДИСПЛЕЯ
-                    displayManager.SetDisplayContrast(s.contrast);
-            
-                    RenderMenu();
-                }
-                return;
+                ChangeContrast(up);
             }
-        
-            if (currentState == AppState.MainMenu || currentState == AppState.Calibration || currentState == AppState.CalibrationProcess)
-            {
-                // Если открыты результаты - листаем их всегда
-                if (menuSystem.IsInResultsMode)
-                {
-                    menuSystem.NavigateUp();
-                    RenderMenu();
-                    displayManager.UpdateStatus("Результаты");
-                    return;
-                }
-
-                // Если идет поверка (и не результаты) - блокируем листание меню
-                if (currentState == AppState.CalibrationProcess) 
-                    return;
-
-                menuSystem.NavigateUp();
-                RenderMenu();
-                displayManager.UpdateStatus("Навигация");
-                return;
-            }
-
-            if (currentState == AppState.RangeSetup)
+            else if (currentState == AppState.RangeSetup)
             {
                 editingUpperLimit = !editingUpperLimit;
                 var calData = menuSystem.GetCalibrationData();
                 currentInput = editingUpperLimit ? calData.upperLimit.ToString("F1") : calData.lowerLimit.ToString("F1");
                 UpdateRangeSetupDisplay();
             }
+            else if (currentState == AppState.MainMenu || currentState == AppState.Calibration)
+            {
+                if (up) menuSystem.NavigateUp(); else menuSystem.NavigateDown();
+                RenderMenu();
+                displayManager.UpdateStatus(menuSystem.IsInResultsMode ? "Результаты" : "Навигация");
+            }
         }
 
-        private void HandleDownButton()
+        private void NavigateArchiveList(bool up)
         {
-            if (currentState == AppState.ArchiveList)
-            {
-                var list = menuSystem.GetArchiveRecords();
-                if (selectedArchiveIndex < list.Count - 1)
-                {
-                    selectedArchiveIndex++;
-                    // Скроллинг (4 элемента на экран)
-                    if (selectedArchiveIndex >= archiveScrollIndex + 4)
-                        archiveScrollIndex = selectedArchiveIndex - 3;
-                    RenderMenu();
-                }
-                return;
-            }
-        
-            if (currentState == AppState.ArchiveRecordView)
-            {
-                var records = menuSystem.GetArchiveRecords();
-                if (records.Count == 0) return;
+            var list = menuSystem.GetArchiveRecords();
+            if (list.Count == 0) return;
 
-                int currentIndex = records.IndexOf(currentRecord);
-        
-                // Циклический переход
-                if (currentIndex < records.Count - 1)
-                {
-                    currentIndex++; // Обычный переход вперед
-                }
-                else
-                {
-                    currentIndex = 0; // Переход в начало (loop)
-                }
-
-                // Применяем
-                selectedArchiveIndex = currentIndex;
-                EnterArchiveRecordView(records[currentIndex]);
-                return;
-            }
-        
-            if (currentState == AppState.SetupContrast)
+            if (up)
             {
-                var s = menuSystem.GetSettings();
-                if (s.contrast > 0)
-                {
-                    s.contrast -= 5;
+                if (selectedArchiveIndex > 0) selectedArchiveIndex--;
+                if (selectedArchiveIndex < archiveScrollIndex) archiveScrollIndex = selectedArchiveIndex;
+            }
+            else
+            {
+                if (selectedArchiveIndex < list.Count - 1) selectedArchiveIndex++;
+                if (selectedArchiveIndex >= archiveScrollIndex + 4) archiveScrollIndex = selectedArchiveIndex - 3;
+            }
+            RenderMenu();
+        }
+
+        private void NavigateArchiveRecord(bool up)
+        {
+            var records = menuSystem.GetArchiveRecords();
+            if (records.Count == 0) return;
+
+            int idx = records.IndexOf(currentRecord);
+            idx = up ? (idx - 1) : (idx + 1);
             
-                    // ВЫЗОВ ОБНОВЛЕНИЯ ДИСПЛЕЯ
-                    displayManager.SetDisplayContrast(s.contrast);
+            // Циклический переход
+            if (idx < 0) idx = records.Count - 1;
+            if (idx >= records.Count) idx = 0;
 
-                    RenderMenu();
-                }
-                return;
-            }
-        
-            if (currentState == AppState.MainMenu || currentState == AppState.Calibration || currentState == AppState.CalibrationProcess)
-            {
-                if (menuSystem.IsInResultsMode)
-                {
-                    menuSystem.NavigateDown();
-                    RenderMenu();
-                    displayManager.UpdateStatus("Результаты");
-                    return;
-                }
+            selectedArchiveIndex = idx;
+            EnterArchiveRecordView(records[idx]);
+        }
 
-                if (currentState == AppState.CalibrationProcess) 
-                    return;
-
-                menuSystem.NavigateDown();
-                RenderMenu();
-                displayManager.UpdateStatus("Навигация");
-                return;
-            }
-
-            if (currentState == AppState.RangeSetup)
-            {
-                editingUpperLimit = !editingUpperLimit;
-                var calData = menuSystem.GetCalibrationData();
-                currentInput = editingUpperLimit ? calData.upperLimit.ToString("F1") : calData.lowerLimit.ToString("F1");
-                UpdateRangeSetupDisplay();
-            }
+        private void ChangeContrast(bool increase)
+        {
+            var s = menuSystem.GetSettings();
+            s.contrast = Mathf.Clamp(s.contrast + (increase ? 5 : -5), 0, 100);
+            displayManager.SetDisplayContrast(s.contrast);
+            RenderMenu();
         }
 
         private void HandleEnterButton()
         {
-            if (currentState == AppState.ArchiveList)
-            {
-                var list = menuSystem.GetArchiveRecords();
-                if (list.Count > 0 && selectedArchiveIndex < list.Count)
-                {
-                    EnterArchiveRecordView(list[selectedArchiveIndex]);
-                }
-                return;
-            }
+            if (menuSystem.IsInResultsMode) return;
 
             switch (currentState)
             {
+                case AppState.ArchiveList:
+                    var list = menuSystem.GetArchiveRecords();
+                    if (selectedArchiveIndex < list.Count) EnterArchiveRecordView(list[selectedArchiveIndex]);
+                    break;
                 case AppState.SetupAverage:
-                    if (int.TryParse(tempInputString, out int avg))
-                    {
-                        avg = Mathf.Clamp(avg, 1, 100);
-                        menuSystem.GetSettings().averaging = avg;
-                        GoBackToMenu();
-                    }
+                    TryApplySettingsInput(val => menuSystem.GetSettings().averaging = Mathf.Clamp(val, 1, 100));
                     break;
                 case AppState.SetupPrecision:
-                    if (int.TryParse(tempInputString, out int prec))
-                    {
-                        prec = Mathf.Clamp(prec, 0, 4);
-                        menuSystem.GetSettings().precision = prec;
-                        GoBackToMenu();
-                    }
+                    TryApplySettingsInput(val => menuSystem.GetSettings().precision = Mathf.Clamp(val, 0, 4));
                     break;
-                case AppState.SetupTime: // Ввод времени HHmmss
-                    if (tempInputString.Length == 6)
-                    {
-                        // Парсим часы, минуты, секунды
-                        if (int.TryParse(tempInputString.Substring(0, 2), out int hh) &&
-                            int.TryParse(tempInputString.Substring(2, 2), out int mm) &&
-                            int.TryParse(tempInputString.Substring(4, 2), out int ss))
-                        {
-                            // Валидация
-                            if (hh >= 0 && hh < 24 && mm >= 0 && mm < 60 && ss >= 0 && ss < 60)
-                            {
-                                // Создаем новую дату на основе текущей даты + новое время
-                                DateTime current = menuSystem.GetDeviceTime();
-                                DateTime newTime = new DateTime(current.Year, current.Month, current.Day, hh, mm, ss);
-                        
-                                // Вычисляем смещение относительно реального времени
-                                menuSystem.GetSettings().timeOffset = newTime - DateTime.Now;
-                        
-                                GoBackToMenu();
-                            }
-                        }
-                    }
+                case AppState.SetupTime:
+                    TryApplyTimeInput();
                     break;
-
-                case AppState.SetupDate: // Ввод даты ddMMyyyy
-                    if (tempInputString.Length == 8)
-                    {
-                        if (int.TryParse(tempInputString.Substring(0, 2), out int dd) &&
-                            int.TryParse(tempInputString.Substring(2, 2), out int MM) &&
-                            int.TryParse(tempInputString.Substring(4, 4), out int yyyy))
-                        {
-                            try
-                            {
-                                DateTime current = menuSystem.GetDeviceTime();
-                                DateTime newDate = new DateTime(yyyy, MM, dd, current.Hour, current.Minute, current.Second);
-                            
-                                // Вычисляем смещение
-                                menuSystem.GetSettings().timeOffset = newDate - DateTime.Now;
-                            
-                                GoBackToMenu();
-                            }
-                            catch { /* Неверная дата (например, 32 число) */ }
-                        }
-                    }
+                case AppState.SetupDate:
+                    TryApplyDateInput();
                     break;
-
                 case AppState.SetupContrast:
-                    // Просто выходим, значение меняется сразу кнопками
-                    GoBackToMenu();
-                    break;
-            
                 case AppState.InfoView:
                     GoBackToMenu();
                     break;
-                // ... Time/Date требуют парсинга, логика аналогична ...
-            }
-        
-            if (menuSystem.IsInResultsMode) 
-            {
-                // Можно ничего не делать, или (опционально) листать страницу вперед
-                // Но лучше просто игнорировать, чтобы не запускать скрытые пункты меню
-                return; 
-            }
-        
-            switch (currentState)
-            {
+                case AppState.RangeSetup:
+                    HandleRangeSetupEnter();
+                    break;
+                case AppState.CalibrationProcess:
+                    RecordCalibrationPoint();
+                    break;
                 case AppState.MainMenu:
                     HandleMenuSelection();
                     break;
                 case AppState.Calibration:
                     HandleCalibrationMenuSelection();
                     break;
-                case AppState.RangeSetup:
-                    HandleRangeSetupEnter();
-                    break;
                 case AppState.Editing:
-                    CompleteNumberEditing();
-                    break;
-                case AppState.CalibrationProcess:
-                    // В процессе поверки Enter записывает точку
-                    RecordCalibrationPoint();
                     break;
             }
         }
-    
-        private void GoBackToMenu()
+
+        private void TryApplySettingsInput(Action<int> applyAction)
         {
-            // Возвращаем контроллер в состояние главного меню (навигации)
-            // В зависимости от того, откуда пришли, это может быть MainMenu или Calibration.
-            // Но так как "Настройка" (Setup) доступна из главного меню, ставим MainMenu.
-            currentState = AppState.MainMenu; 
-    
-            // В MenuSystem мы находимся "внутри" пункта (например, на экране ввода "Усреднение").
-            // Нам нужно вернуться в список пунктов меню "Настройка".
-            menuSystem.GoBack(); 
-    
-            // Перерисовываем меню
-            RenderMenu();
-            displayManager.UpdateStatus("");
+            if (int.TryParse(tempInputString, out int val))
+            {
+                applyAction(val);
+                GoBackToMenu();
+            }
         }
-    
-        private void HandleEscapeButton()
+
+        private void TryApplyTimeInput()
         {
-            if (currentState == AppState.ArchiveRecordView)
+            if (tempInputString.Length == 6 &&
+                int.TryParse(tempInputString.Substring(0, 2), out int hh) &&
+                int.TryParse(tempInputString.Substring(2, 2), out int mm) &&
+                int.TryParse(tempInputString.Substring(4, 2), out int ss))
             {
-                EnterArchiveList(); // Назад к списку
-                return;
+                if (hh < 24 && mm < 60 && ss < 60)
+                {
+                    DateTime cur = menuSystem.GetDeviceTime();
+                    DateTime newT = new DateTime(cur.Year, cur.Month, cur.Day, hh, mm, ss);
+                    menuSystem.GetSettings().timeOffset = newT - DateTime.Now;
+                    GoBackToMenu();
+                }
             }
-            if (currentState == AppState.ArchiveList)
+        }
+
+        private void TryApplyDateInput()
+        {
+            if (tempInputString.Length == 8 &&
+                int.TryParse(tempInputString.Substring(0, 2), out int dd) &&
+                int.TryParse(tempInputString.Substring(2, 2), out int MM) &&
+                int.TryParse(tempInputString.Substring(4, 4), out int yyyy))
             {
-                GoBackToMenu(); // Назад в меню "Архив"
-                return;
-            }
-
-            // 1. Выход из режимов настройки (новые состояния)
-            if (currentState == AppState.SetupAverage ||
-                currentState == AppState.SetupPrecision ||
-                currentState == AppState.SetupTime ||
-                currentState == AppState.SetupDate ||
-                currentState == AppState.SetupContrast ||
-                currentState == AppState.InfoView)
-            {
-                tempInputString = ""; // Очистка буфера
-                GoBackToMenu();       // Возврат в меню
-                return;
-            }
-
-            // 2. Стандартная обработка остальных режимов
-            switch (currentState)
-            {
-                case AppState.Measurement:
-                    ExitMeasurementMode();
-                    break;
-
-                case AppState.MainMenu:
-                case AppState.Calibration: // Меню "Поверка"
-                    // Пытаемся подняться по меню вверх
-                    if (menuSystem.GoBack())
-                    {
-                        RenderMenu();
-                        displayManager.UpdateStatus("");
-                    }
-                    break;
-
-                case AppState.Editing:
-                    isEditingNumber = false;
-                    currentState = AppState.MainMenu;
-                    RenderMenu();
-                    break;
-
-                case AppState.RangeSetup:
-                    // Возврат из настройки диапазона в меню Поверки
-                    currentState = AppState.Calibration;
-                    isEditingRange = false;
-                    RenderMenu();
-                    displayManager.UpdateStatus("");
-                    break;
-
-                case AppState.CalibrationProcess:
-                    // Прерывание поверки
-                    currentState = AppState.Calibration;
-                    menuSystem.GetCalibrationData().isCalibrationActive = false;
-                    RenderMenu();
-                    displayManager.UpdateStatus("");
-                    break;
+                try
+                {
+                    DateTime cur = menuSystem.GetDeviceTime();
+                    DateTime newD = new DateTime(yyyy, MM, dd, cur.Hour, cur.Minute, cur.Second);
+                    menuSystem.GetSettings().timeOffset = newD - DateTime.Now;
+                    GoBackToMenu();
+                }
+                catch { /* Invalid Date */ }
             }
         }
 
         private void HandleMenuSelection()
         {
-            string selectedId = menuSystem.GetSelectedItemId();
-            switch (selectedId)
-            {
-                case "Давление":
-                    StartPressureMeasurement();
-                    break;
-                case "Поверка ПД":
-                    EnterCalibrationMode();
-                    break;
-                default:
-                    if (menuSystem.SelectCurrentItem())
-                    {
-                        RenderMenu();
-                        displayManager.UpdateStatus("Выбрано");
-                    }
-                    break;
-            }
+            string id = menuSystem.GetSelectedItemId();
+            if (id == "Давление") StartPressureMeasurement();
+            else if (id == "Поверка ПД") EnterCalibrationMode();
+            else if (menuSystem.SelectCurrentItem()) { RenderMenu(); displayManager.UpdateStatus("Выбрано"); }
         }
 
         private void HandleCalibrationMenuSelection()
         {
-            string selectedId = menuSystem.GetSelectedItemId();
-            switch (selectedId)
+            string id = menuSystem.GetSelectedItemId();
+            switch (id)
             {
-                case "Пределы диапазона":
-                    EnterRangeSetupMode();
-                    break;
-                case "Начать поверку":
-                    StartCalibrationProcess();
-                    break;
-                case "Результаты":
-                    ShowCalibrationResults();
+                case "Пределы диапазона": EnterRangeSetupMode(); break;
+                case "Начать поверку": StartCalibrationProcess(); break;
+                case "Результаты": 
+                    menuSystem.EnterResultsMode(); 
+                    RenderMenu(); 
+                    displayManager.UpdateStatus("Результаты"); 
                     break;
                 default:
-                    if (menuSystem.SelectCurrentItem())
-                    {
-                        RenderMenu();
-                        displayManager.UpdateStatus("Выбрано");
-                    }
+                    if (menuSystem.SelectCurrentItem()) { RenderMenu(); displayManager.UpdateStatus("Выбрано"); }
                     break;
             }
         }
 
-        // --- Режимы работы ---
+        private void HandleEscapeButton()
+        {
+            switch (currentState)
+            {
+                case AppState.ArchiveRecordView:
+                    EnterArchiveList();
+                    break;
+                case AppState.ArchiveList:
+                case AppState.SetupAverage:
+                case AppState.SetupPrecision:
+                case AppState.SetupTime:
+                case AppState.SetupDate:
+                case AppState.SetupContrast:
+                case AppState.InfoView:
+                    tempInputString = "";
+                    GoBackToMenu();
+                    break;
+                case AppState.Measurement:
+                    currentState = AppState.MainMenu;
+                    pressureMeasurement.StopMeasurement();
+                    menuSystem.ResetToMainMenu();
+                    RenderMenu();
+                    displayManager.UpdateStatus("");
+                    break;
+                case AppState.MainMenu:
+                case AppState.Calibration:
+                    if (menuSystem.GoBack()) RenderMenu();
+                    break;
+                case AppState.RangeSetup:
+                case AppState.CalibrationProcess:
+                    currentState = AppState.Calibration;
+                    isEditingRange = false;
+                    menuSystem.GetCalibrationData().isCalibrationActive = false;
+                    RenderMenu();
+                    break;
+                case AppState.Editing:
+                    isEditingNumber = false;
+                    currentState = AppState.MainMenu;
+                    RenderMenu();
+                    break;
+            }
+        }
 
-        internal void StartPressureMeasurement()
+        private void HandleDigitButton(int digit)
+        {
+            if (IsSetupState())
+            {
+                int maxLen = currentState switch {
+                    AppState.SetupAverage => 3,
+                    AppState.SetupPrecision => 1,
+                    AppState.SetupTime => 6,
+                    AppState.SetupDate => 8,
+                    _ => 10
+                };
+
+                if (tempInputString.Length < maxLen)
+                {
+                    tempInputString += digit.ToString();
+                    RenderMenu();
+                }
+            }
+            else if (currentState == AppState.RangeSetup || currentState == AppState.Editing)
+            {
+                currentInput += digit.ToString();
+                if (currentState == AppState.RangeSetup) UpdateRangeSetupDisplay();
+            }
+        }
+
+        private void HandleShiftButton()
+        {
+            if (IsSetupState())
+            {
+                if (tempInputString.Length > 0)
+                {
+                    tempInputString = tempInputString.Substring(0, tempInputString.Length - 1);
+                    RenderMenu();
+                }
+            }
+            else if (isEditingRange || isEditingNumber)
+            {
+                if (currentInput.Length > 0)
+                {
+                    currentInput = currentInput.Substring(0, currentInput.Length - 1);
+                    if (isEditingRange) UpdateRangeSetupDisplay();
+                }
+            }
+        }
+
+        private void HandleNextStepButton()
+        {
+            if (currentState == AppState.Measurement)
+            {
+                pressureMeasurement.CycleUnits();
+                displayManager.DisplayText(pressureMeasurement.GetDisplayText(), true, false);
+                displayManager.UpdateStatus(pressureMeasurement.GetCurrentUnit());
+            }
+            else if (currentState == AppState.CalibrationProcess)
+            {
+                RecordCalibrationPoint();
+            }
+        }
+
+        private void HandleFastButton()
+        {
+            if (currentState == AppState.CalibrationProcess) RecordCalibrationPoint();
+        }
+        #endregion
+
+        #region Helper Methods
+        private bool IsSetupState()
+        {
+            return currentState == AppState.SetupAverage || currentState == AppState.SetupPrecision ||
+                   currentState == AppState.SetupTime || currentState == AppState.SetupDate;
+        }
+
+        private void GoBackToMenu()
+        {
+            currentState = AppState.MainMenu;
+            menuSystem.GoBack();
+            RenderMenu();
+            displayManager.UpdateStatus("");
+        }
+
+        private void UpdateBatteryIndicator()
+        {
+            displayManager.UpdateBattery("100%");
+        }
+
+        // --- Archive Helpers ---
+        public void EnterArchiveList()
+        {
+            currentState = AppState.ArchiveList;
+            selectedArchiveIndex = 0;
+            archiveScrollIndex = 0;
+            RenderMenu();
+        }
+
+        public void EnterArchiveRecordView(MenuSystem.ArchiveRecord record)
+        {
+            currentState = AppState.ArchiveRecordView;
+            currentRecord = record;
+            RenderMenu();
+        }
+
+        // --- Setup Entry Points ---
+        public void EnterSetupAverage() { currentState = AppState.SetupAverage; tempInputString = menuSystem.GetSettings().averaging.ToString(); RenderMenu(); }
+        public void EnterSetupPrecision() { currentState = AppState.SetupPrecision; tempInputString = menuSystem.GetSettings().precision.ToString(); RenderMenu(); }
+        public void EnterSetupTime() { currentState = AppState.SetupTime; tempInputString = menuSystem.GetDeviceTime().ToString("HHmmss"); RenderMenu(); }
+        public void EnterSetupDate() { currentState = AppState.SetupDate; tempInputString = menuSystem.GetDeviceTime().ToString("ddMMyyyy"); RenderMenu(); }
+        public void EnterSetupContrast() { currentState = AppState.SetupContrast; RenderMenu(); }
+        public void EnterInfoView() { currentState = AppState.InfoView; RenderMenu(); }
+
+        public void ShowMessage(string msg, float duration)
+        {
+            currentState = AppState.TemporaryMessage;
+            messageTimer = duration;
+            displayManager.DisplayText(msg, false, false);
+        }
+
+        // --- Calibration Helpers ---
+        public void StartPressureMeasurement()
         {
             currentState = AppState.Measurement;
             pressureMeasurement.StartMeasurement();
-        
-            displayManager.DisplayText("", isMeasurement: true, isMenu: false);
-    
+            displayManager.DisplayText("", true, false);
             displayManager.UpdateStatus("ИЗМЕРЕНИЕ");
-        }
-
-
-        private void ExitMeasurementMode()
-        {
-            currentState = AppState.MainMenu;
-            pressureMeasurement.StopMeasurement();
-            menuSystem.ResetToMainMenu();
-            RenderMenu();
-            displayManager.UpdateStatus("");
         }
 
         private void EnterCalibrationMode()
@@ -816,21 +797,18 @@ namespace IKCSU260.MainController
             isEditingRange = true;
             editingUpperLimit = false;
             currentInput = "";
-        
             UpdateRangeSetupDisplay();
             displayManager.UpdateStatus("Ввод пределов");
         }
 
         private void HandleRangeSetupEnter()
         {
-            // Логика ввода пределов (упрощенно)
             if (float.TryParse(currentInput, out float value))
             {
                 var calData = menuSystem.GetCalibrationData();
                 if (editingUpperLimit)
                 {
                     calData.upperLimit = value;
-                    // Завершаем ввод
                     UpdateCalibrationPointsForNewRange(calData.lowerLimit, value);
                     currentState = AppState.Calibration;
                     isEditingRange = false;
@@ -840,14 +818,13 @@ namespace IKCSU260.MainController
                 else
                 {
                     calData.lowerLimit = value;
-                    editingUpperLimit = true; // переходим к upper
+                    editingUpperLimit = true;
                     currentInput = calData.upperLimit.ToString("F1");
                     UpdateRangeSetupDisplay();
                 }
             }
             else if (string.IsNullOrEmpty(currentInput))
             {
-                // Если пустой ввод - просто переключаем поле
                 editingUpperLimit = !editingUpperLimit;
                 var calData = menuSystem.GetCalibrationData();
                 currentInput = editingUpperLimit ? calData.upperLimit.ToString("F1") : calData.lowerLimit.ToString("F1");
@@ -855,35 +832,13 @@ namespace IKCSU260.MainController
             }
         }
 
-        private void UpdateRangeSetupDisplay()
-        {
-            var calData = menuSystem.GetCalibrationData();
-            string editingText = editingUpperLimit ? "Верхний предел:" : "Нижний предел:";
-            string navHint = editingUpperLimit ? "(↑↓ для смены)" : "(↑↓ для смены)";
-        
-            string displayText = $"УСТАНОВКА ПРЕДЕЛОВ\n\n" +
-                                 $"НПИ: {calData.lowerLimit:F1} {calData.testSensorUnit}\n" +
-                                 $"ВПИ: {calData.upperLimit:F1} {calData.testSensorUnit}\n\n" +
-                                 $"{editingText} {currentInput}\n" +
-                                 $"{navHint}\n" +
-                                 $"Enter - ввод, Esc - отмена";
-
-            // Это не меню и не измерение, это экран ввода -> isMeasurement=false, isMenu=false (autoSize)
-            displayManager.DisplayText(displayText, false, false);
-        }
-
         private void UpdateCalibrationPointsForNewRange(float lower, float upper)
         {
             var calData = menuSystem.GetCalibrationData();
-            // Очищаем старые
             calData.calibrationPoints.Clear();
-    
-            // Генерируем 6 точек (0%, 20%, 40%, 60%, 80%, 100%) или 5, как у вас принято
-            // В вашем коде было 7 точек (включая края)
             float range = upper - lower;
-            int pointsCount = 6; // или 5, или 10 - сколько нужно по методике
-    
-            for (int i = 0; i <= pointsCount; i++) // <= чтобы включить верхнюю границу
+            int pointsCount = 6;
+            for (int i = 0; i <= pointsCount; i++)
             {
                 float p = lower + (range * i / (float)pointsCount);
                 calData.calibrationPoints.Add(new MenuSystem.CalibrationPoint { targetPressure = p });
@@ -894,420 +849,45 @@ namespace IKCSU260.MainController
         {
             currentState = AppState.CalibrationProcess;
             var calData = menuSystem.GetCalibrationData();
-
-            // ВСЕГДА пересоздаем точки перед новой поверкой, чтобы гарантировать их наличие
-            // (даже если они были, лучше начать с чистых, чтобы индекс 0 был валиден)
+            
             if (calData.calibrationPoints == null) 
-                calData.calibrationPoints = new System.Collections.Generic.List<MenuSystem.CalibrationPoint>();
-        
-            // Используем текущие пределы для генерации точек
+                calData.calibrationPoints = new List<MenuSystem.CalibrationPoint>();
+            
             UpdateCalibrationPointsForNewRange(calData.lowerLimit, calData.upperLimit);
 
-            // Сбрасываем флаги и индексы
             calData.isCalibrationActive = true;
             calData.currentCalibrationStep = 0;
-
-            // Запускаем
             pressureMeasurement.StartMeasurement();
             UpdateCalibrationDisplay();
         }
-    
-        // IKCSU260_MainController.cs
-        private void UpdateCalibrationDisplay()
-        {
-            var calData = menuSystem.GetCalibrationData();
 
-            // --- Проверки безопасности ---
-            if (calData == null || calData.calibrationPoints == null || calData.calibrationPoints.Count == 0)
-            {
-                currentState = AppState.Calibration;
-                displayManager.DisplayText(menuSystem.GetCurrentDisplayText(), false, true);
-                return;
-            }
-
-            if (!calData.isCalibrationActive)
-            {
-                currentState = AppState.Calibration;
-                displayManager.DisplayText(menuSystem.GetCurrentDisplayText(), false, true);
-                return;
-            }
-
-            if (calData.currentCalibrationStep >= calData.calibrationPoints.Count)
-                calData.currentCalibrationStep = calData.calibrationPoints.Count - 1;
-
-            // --- Логика стабилизации и эмуляции (ВАШ СТАРЫЙ КОД) ---
-        
-            // Получаем чистое физическое давление (оно нужно всегда для расчетов)
-            float rawPressure = pressureMeasurement.CurrentPressure; // МПа
-            float cleanPressureInTestUnits = pressureMeasurement.ConvertPressure(
-                rawPressure,
-                pressureMeasurement.BaseUnit,
-                calData.testSensorUnit
-            );
-
-            // Таймер обновления "грязных" данных
-            _displayUpdateTimer += Time.deltaTime;
-
-            if (_displayUpdateTimer >= UPDATE_INTERVAL)
-            {
-                _displayUpdateTimer = 0f;
-
-                // 1. Спрашиваем эмулятор
-                var ptCurrent = calData.calibrationPoints[calData.currentCalibrationStep];
-                bool isForward = !ptCurrent.forwardCompleted;
-            
-                float dirtyPressure = testSensorEmulator.GetTestSensorReading(
-                    cleanPressureInTestUnits, 
-                    calData.testSensorUnit, 
-                    isForward
-                );
-
-                // 2. Пересчитываем в ток
-                float pLow = calData.lowerLimit;
-                float pUp = calData.upperLimit;
-                float pSp = pUp - pLow;
-                if (pSp < 0.0001f) pSp = 1f;
-
-                float k_emu = Mathf.Clamp01((dirtyPressure - pLow) / pSp);
-            
-                // 3. Сохраняем в кэш и применяем
-                _cachedSimulatedCurrent = 4f + (16f * k_emu);
-                pressureMeasurement.CurrentCurrent = _cachedSimulatedCurrent;
-            }
-            else
-            {
-                pressureMeasurement.CurrentCurrent = _cachedSimulatedCurrent;
-            }
-
-            // --- Отрисовка интерфейса (С ДИНАМИЧЕСКОЙ ТОЧНОСТЬЮ) ---
-
-            // 1. Получаем точность из настроек
-            int precision = menuSystem.GetSettings().precision;
-            string fmt = "F" + precision; // Например, "F1", "F2", "F3"
-
-            var pt = calData.calibrationPoints[calData.currentCalibrationStep];
-            string direction = pt.forwardCompleted ? "ОБРАТНЫЙ ХОД" : "ПРЯМОЙ ХОД";
-            int step  = calData.currentCalibrationStep + 1;
-            int total = calData.calibrationPoints.Count;
-
-            // 1) Эталонное фактическое давление (Ref Fact)
-            float refPressureDisplay = pressureMeasurement.ConvertPressure(
-                rawPressure,
-                pressureMeasurement.BaseUnit,
-                calData.refSensorUnit
-            );
-            string refStr = refPressureDisplay.ToString(fmt); // Было F4
-
-            // 2) Целевая точка (Ref Zad)
-            float targetRef = pressureMeasurement.ConvertPressure(
-                pt.targetPressure,
-                calData.testSensorUnit,
-                calData.refSensorUnit
-            );
-            string targetRefStr = targetRef.ToString(fmt); // Было F3
-
-            // 3) Измеренный ток (обычно оставляют 2-3 знака, не зависящие от давления)
-            float measuredCurrent = pressureMeasurement.CurrentCurrent; 
-            string curStr = measuredCurrent.ToString("F2"); 
-
-            // 4) Давление поверяемого датчика Pизм
-            float pLower = calData.lowerLimit;
-            float pUpper = calData.upperLimit;
-            float pSpan  = pUpper - pLower;
-
-            float pMeas = pLower;
-            if (calData.outputSignal == "4-20 мА" || calData.outputSignal == "4-20" || true) 
-            {
-                float k = Mathf.Clamp01((measuredCurrent - 4f) / 16f);
-                pMeas = pLower + pSpan * k;
-            }
-            string pMeasStr = pMeas.ToString(fmt); // Было F4
-
-            // 5) Погрешность
-            float absErr = Mathf.Abs(pMeas - cleanPressureInTestUnits);
-            float errPercent = (pSpan > 0.0001f) ? (absErr / pSpan * 100f) : 0f;
-            string errStr = errPercent.ToString("F2"); // Погрешность в % лучше оставить фиксированной
-
-            string text =
-                $"Поверка ЭПД ({direction})\n" +
-                $"Точка {step}/{total}\n\n" +
-                $"Рэт. зад.: {targetRefStr} {calData.refSensorUnit}\n" +
-                $"Рэт. факт: {refStr} {calData.refSensorUnit}\n" +
-                $"Iизм:      {curStr} мА\n" +
-                $"Pизм:      {pMeasStr} {calData.testSensorUnit}\n" +
-                $"Погр.:     {errStr}%\n";
-
-            displayManager.DisplayText(text, false, false);
-            displayManager.UpdateStatus("Поверка активна");
-        }
-    
-        private float ConvertPressure(float value, string fromUnit, string toUnit)
-        {
-            if (Mathf.Approximately(value, 0f) || fromUnit == toUnit)
-                return value;
-
-            float valueInMPa;
-
-            switch (fromUnit)
-            {
-                case "МПа":     valueInMPa = value; break;
-                case "кгс/см²": valueInMPa = value * 0.0980665f; break;
-                case "bar":     valueInMPa = value * 0.1f;        break;
-                case "psi":     valueInMPa = value * 0.00689476f; break;
-                default:        valueInMPa = value;               break;
-            }
-
-            switch (toUnit)
-            {
-                case "МПа":     return valueInMPa;
-                case "кгс/см²": return valueInMPa / 0.0980665f;
-                case "bar":     return valueInMPa / 0.1f;
-                case "psi":     return valueInMPa / 0.00689476f;
-                default:        return valueInMPa;
-            }
-        }
-    
         private void RecordCalibrationPoint()
         {
             var calData = menuSystem.GetCalibrationData();
             if (calData == null || !calData.isCalibrationActive) return;
-
-            // Проверка на выход за пределы массива
             if (calData.currentCalibrationStep >= calData.calibrationPoints.Count) return;
 
-            // --- 1. ЭТАЛОН (Ref) ---
-            // Это "истинное" давление, которое сейчас в системе (создано помпой)
             float rawPressure = pressureMeasurement.CurrentPressure;
-    
-            // Переводим его в единицы поверяемого датчика для корректного сравнения (например, в кгс/см2)
-            float refVal = pressureMeasurement.ConvertPressure(
-                rawPressure, 
-                pressureMeasurement.BaseUnit, 
-                calData.testSensorUnit
-            );
-
-            // --- 2. ПОВЕРЯЕМЫЙ (Test) ---
-            // Имитируем работу датчика АИР-10.
-            // Датчик берет "Истину" (refVal) и добавляет к ней свою внутреннюю погрешность.
-            // isForward определяет направление (для гистерезиса)
+            float refVal = pressureMeasurement.ConvertPressure(rawPressure, pressureMeasurement.BaseUnit, calData.testSensorUnit);
+            
             bool isForward = !calData.calibrationPoints[calData.currentCalibrationStep].forwardCompleted;
-    
-            float testVal = testSensorEmulator.GetTestSensorReading(
-                refVal, 
-                calData.testSensorUnit, 
-                isForward
-            );
+            float testVal = testSensorEmulator.GetTestSensorReading(refVal, calData.testSensorUnit, isForward);
 
-            // --- 3. ЗАПИСЬ ---
-            // Сохраняем пару: Точный Эталон vs Искаженный Тест
             menuSystem.SetCalibrationValue(refVal, testVal);
-
-            // Обновляем экран (переход к следующей точке)
             UpdateCalibrationDisplay();
         }
+        #endregion
 
-        private void ShowCalibrationResults()
-        {
-            menuSystem.EnterResultsMode();
-            RenderMenu(); // Теперь RenderMenu корректно обработает isInResultsMode
-            displayManager.UpdateStatus("Просмотр результатов");
-        }
-
-        // --- Остальные обработчики ---
-
-        private void HandleNextStepButton()
-        {
-            if (currentState == AppState.Measurement)
-            {
-                pressureMeasurement.CycleUnits();
-                // isMeasurement=true
-                displayManager.DisplayText(pressureMeasurement.GetDisplayText(), true, false);
-                displayManager.UpdateStatus(pressureMeasurement.GetCurrentUnit());
-            }
-            else if (currentState == AppState.CalibrationProcess)
-            {
-                // Кнопка "Next" может дублировать запись точки или пропускать
-                RecordCalibrationPoint(); 
-            }
-        }
-
-        private void HandleSpecialButton() { /* ... */ }
-    
-        private void HandleFastButton()
-        {
-            if (currentState == AppState.CalibrationProcess)
-                RecordCalibrationPoint();
-        }
-
-        private void HandleDigitButton(int digit)
-        {
-            if (currentState == AppState.SetupAverage || 
-                currentState == AppState.SetupPrecision ||
-                currentState == AppState.SetupTime ||
-                currentState == AppState.SetupDate)
-            {
-                // Лимиты длины
-                int maxLen = 10;
-                if (currentState == AppState.SetupAverage) maxLen = 3;
-                if (currentState == AppState.SetupPrecision) maxLen = 1;
-                if (currentState == AppState.SetupTime) maxLen = 6;
-                if (currentState == AppState.SetupDate) maxLen = 8;
-
-                if (tempInputString.Length < maxLen)
-                {
-                    tempInputString += digit.ToString();
-                    RenderMenu();
-                }
-                return;
-            }
-        
-            if (currentState == AppState.RangeSetup || currentState == AppState.Editing)
-            {
-                currentInput += digit.ToString();
-                if (currentState == AppState.RangeSetup) UpdateRangeSetupDisplay();
-            }
-        }
-
-        private void HandleMinusButton() { /* ... */ }
-
-        private void HandleShiftButton()
-        {
-            // 1. Обработка удаления символа в новых режимах настройки
-            if (currentState == AppState.SetupAverage ||
-                currentState == AppState.SetupPrecision ||
-                currentState == AppState.SetupTime ||
-                currentState == AppState.SetupDate)
-            {
-                if (!string.IsNullOrEmpty(tempInputString))
-                {
-                    // Удаляем последний символ
-                    tempInputString = tempInputString.Substring(0, tempInputString.Length - 1);
-                    RenderMenu();
-                }
-                return;
-            }
-
-            // 2. Стандартная обработка (редактирование диапазона или числа)
-            if (!isEditingRange && !isEditingNumber) return;
-
-            if (!string.IsNullOrEmpty(currentInput))
-            {
-                currentInput = currentInput.Substring(0, currentInput.Length - 1);
-        
-                // Обновление экрана
-                string displayValue = string.IsNullOrEmpty(currentInput) ? "0" : currentInput;
-        
-                if (isEditingRange)
-                {
-                    UpdateRangeSetupDisplay(); // Специальный метод для диапазона
-                }
-                else if (isEditingNumber)
-                {
-                    displayManager.DisplayText(displayValue, false, false);
-                }
-            }
-        }
-
-        private void CompleteNumberEditing() { /* ... */ }
-
-        private void UpdateTime()
-        {
-            // Используем время из menuSystem (с учетом смещения), а не DateTime.Now
-            DateTime devTime = menuSystem.GetDeviceTime(); 
-            displayManager.UpdateTime(devTime.ToString("HH:mm"));
-        }
-
-        private void UpdateBatteryIndicator()
-        {
-            displayManager.UpdateBattery("100%");
-        }
-
-        private void FixMenuState()
-        {
-            // Синхронизация состояний если вдруг разошлись
-            if (menuSystem.IsInResultsMode && currentState != AppState.Calibration)
-            {
-                currentState = AppState.Calibration;
-            }
-        }
-
+        #region Public API
         public void StartCalibration() => StartCalibrationProcess();
-        public void StopCalibration() 
+        public void StopCalibration()
         {
             currentState = AppState.Calibration;
             menuSystem.GetCalibrationData().isCalibrationActive = false;
             pressureMeasurement.StopMeasurement();
         }
-        public bool IsCalibrationActive() => menuSystem.GetCalibrationData().isCalibrationActive;
+        public bool IsCalibrationActive() => menuSystem.GetCalibrationData()?.isCalibrationActive ?? false;
         public AppState GetCurrentState() => currentState;
-    
-        public void EnterSetupAverage()
-        {
-            currentState = AppState.SetupAverage;
-            tempInputString = menuSystem.GetSettings().averaging.ToString();
-            RenderMenu(); // Перерисует экран под новый режим
-        }
-
-        public void EnterSetupPrecision()
-        {
-            currentState = AppState.SetupPrecision;
-            tempInputString = menuSystem.GetSettings().precision.ToString();
-            RenderMenu();
-        }
-
-        public void EnterSetupTime()
-        {
-            currentState = AppState.SetupTime;
-            // Формат ЧЧММСС для простоты ввода цифрами
-            tempInputString = menuSystem.GetDeviceTime().ToString("HHmmss"); 
-            RenderMenu();
-        }
-
-        public void EnterSetupDate()
-        {
-            currentState = AppState.SetupDate;
-            tempInputString = menuSystem.GetDeviceTime().ToString("ddMMyyyy");
-            RenderMenu();
-        }
-
-        public void EnterSetupContrast()
-        {
-            currentState = AppState.SetupContrast;
-            RenderMenu();
-        }
-
-        public void EnterInfoView()
-        {
-            currentState = AppState.InfoView;
-            RenderMenu();
-        }
-
-        public void ShowMessage(string msg, float duration)
-        {
-            currentState = AppState.TemporaryMessage;
-            messageTimer = duration;
-            displayManager.DisplayText(msg, false, false);
-        }
-    
-        // Поля для навигации по архиву
-        private int archiveScrollIndex = 0;
-        private int selectedArchiveIndex = 0;
-        private MenuSystem.ArchiveRecord currentRecord = null;
-
-        public void EnterArchiveList()
-        {
-            currentState = AppState.ArchiveList;
-            selectedArchiveIndex = 0;
-            archiveScrollIndex = 0;
-            RenderMenu();
-        }
-
-        public void EnterArchiveRecordView(MenuSystem.ArchiveRecord record)
-        {
-            currentState = AppState.ArchiveRecordView;
-            currentRecord = record;
-            RenderMenu();
-        }
-
+        #endregion
     }
 }

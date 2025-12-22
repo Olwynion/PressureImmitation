@@ -2644,8 +2644,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   numberText: {fileID: 445727126}
   pressureBridge: {fileID: 653407746}
-  minIncrease: 0.05
-  maxIncrease: 0.5
+  minIncrease: 1
+  maxIncrease: 1
   animationDuration: 0.5
   valve1: {fileID: 366179134}
   valve2: {fileID: 1701882169}
@@ -5024,7 +5024,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   defaultAccuracyClass: 0.5
-  mainMenuItems: []
 --- !u!114 &653407749
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5114,8 +5113,8 @@ MonoBehaviour:
   noiseLevel: 0.005
   gainError: 1
   offsetError: 0
-  baseErrorPercent: 0.5
-  hysteresisPercent: 0.3
+  baseErrorPercent: 0.2
+  hysteresisPercent: 0.1
 --- !u!1 &695172408
 GameObject:
   m_ObjectHideFlags: 0

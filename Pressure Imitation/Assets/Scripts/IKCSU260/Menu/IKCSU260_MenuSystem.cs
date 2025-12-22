@@ -313,8 +313,7 @@ namespace IKCSU260.Menu
             if (currentNode == null) return "";
 
             StringBuilder sb = new StringBuilder();
-
-            // ← ИСПРАВЛЕНИЕ: Специальный заголовок для главного меню
+            
             if (currentNode.id == "root" || currentNode == rootNode)
             {
                 sb.AppendLine("Главное меню");

@@ -46,17 +46,19 @@
     <Analyzer Include="C:\Program Files\Unity 2023.2.20f1\Editor\Data\Tools\Unity.SourceGenerators\Unity.UIToolkit.SourceGenerator.dll" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="Assets\Scripts\Display\IKCSU260_DisplayManager.cs" />
     <Compile Include="Assets\Scripts\ICKSU\PressureDataBridge.cs" />
+    <Compile Include="Assets\Scripts\IKCSU260\Display\IKCSU260_DisplayManager.cs" />
+    <Compile Include="Assets\Scripts\IKCSU260\Menu\IKCSU260_MenuSystem.cs" />
+    <Compile Include="Assets\Scripts\IKCSU260\Display\DisplayUIExtensions.cs" />
+    <Compile Include="Assets\Scripts\IKCSU260\Input\IKCSU260_InputHandler.cs" />
     <Compile Include="Assets\Scripts\ICKSU\PressureMeasurement.cs" />
+    <Compile Include="Assets\Scripts\IKCSU260\MainController\IKCSU260_MainController.cs" />
     <Compile Include="Assets\Scripts\Controllers\ValveController.cs" />
     <Compile Include="Assets\Scripts\Controllers\ValueManager.cs" />
+    <Compile Include="Assets\Scripts\IKCSU260\TestSensor\TestSensorEmulator.cs" />
     <Compile Include="Assets\Image.cs" />
+    <Compile Include="Assets\Scripts\IKCSU260\Display\DisplayStringUtils.cs" />
     <Compile Include="Assets\Scripts\Controllers\PressureController.cs" />
-    <Compile Include="Assets\Scripts\Input\IKCSU260_InputHandler.cs" />
-    <Compile Include="Assets\Scripts\MainController\IKCSU260_MainController.cs" />
-    <Compile Include="Assets\Scripts\Menu\IKCSU260_MenuSystem.cs" />
-    <Compile Include="Assets\Scripts\TestSensor\TestSensorEmulator.cs" />
     <None Include="Assets\TextMesh Pro\Shaders\TMPro.cginc" />
     <None Include="Assets\TextMesh Pro\Shaders\TMP_SDF-Mobile Overlay.shader" />
     <None Include="Assets\TextMesh Pro\Shaders\TMP_SDF-Mobile-2-Pass.shader" />
@@ -855,6 +857,8 @@
     <Reference Include="Unity.VisualScripting.SettingsProvider.Editor">
       <HintPath>C:\Users\mrfan\Desktop\Магистратура\НИР\PressureImmitation\Pressure Imitation\Library\ScriptAssemblies\Unity.VisualScripting.SettingsProvider.Editor.dll</HintPath>
     </Reference>
+  </ItemGroup>
+  <ItemGroup>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <!-- To modify your build process, add your task inside one of the targets below and uncomment it.

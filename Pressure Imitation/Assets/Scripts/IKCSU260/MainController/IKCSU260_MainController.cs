@@ -779,10 +779,12 @@ public class IKCSU260_MainController : MonoBehaviour
     {
         currentState = AppState.Measurement;
         pressureMeasurement.StartMeasurement();
-        // В режиме измерения вызываем DisplayText(..., true, false)
-        displayManager.ApplyMeasurementDisplaySettings();
+        
+        displayManager.DisplayText("", isMeasurement: true, isMenu: false);
+    
         displayManager.UpdateStatus("ИЗМЕРЕНИЕ");
     }
+
 
     private void ExitMeasurementMode()
     {

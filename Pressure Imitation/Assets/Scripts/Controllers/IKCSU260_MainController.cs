@@ -287,8 +287,11 @@ public class IKCSU260_MainController : MonoBehaviour
         if (currentState == AppState.SetupContrast)
         {
             var s = menuSystem.GetSettings();
-            s.contrast = Mathf.Min(100, s.contrast + 5);
-            RenderMenu();
+            if (s.contrast < 100)
+            {
+                s.contrast += 5; // Шаг 5%
+                RenderMenu(); // Перерисовка экрана
+            }
             return;
         }
         
@@ -327,8 +330,11 @@ public class IKCSU260_MainController : MonoBehaviour
         if (currentState == AppState.SetupContrast)
         {
             var s = menuSystem.GetSettings();
-            s.contrast = Mathf.Min(100, s.contrast - 5);
-            RenderMenu();
+            if (s.contrast > 0)
+            {
+                s.contrast -= 5;
+                RenderMenu();
+            }
             return;
         }
         
@@ -380,9 +386,57 @@ public class IKCSU260_MainController : MonoBehaviour
                     GoBackToMenu();
                 }
                 break;
+            case AppState.SetupTime: // Ввод времени HHmmss
+            if (tempInputString.Length == 6)
+            {
+                // Парсим часы, минуты, секунды
+                if (int.TryParse(tempInputString.Substring(0, 2), out int hh) &&
+                    int.TryParse(tempInputString.Substring(2, 2), out int mm) &&
+                    int.TryParse(tempInputString.Substring(4, 2), out int ss))
+                {
+                    // Валидация
+                    if (hh >= 0 && hh < 24 && mm >= 0 && mm < 60 && ss >= 0 && ss < 60)
+                    {
+                        // Создаем новую дату на основе текущей даты + новое время
+                        DateTime current = menuSystem.GetDeviceTime();
+                        DateTime newTime = new DateTime(current.Year, current.Month, current.Day, hh, mm, ss);
+                        
+                        // Вычисляем смещение относительно реального времени
+                        menuSystem.GetSettings().timeOffset = newTime - DateTime.Now;
+                        
+                        GoBackToMenu();
+                    }
+                }
+            }
+            break;
+
+            case AppState.SetupDate: // Ввод даты ddMMyyyy
+                if (tempInputString.Length == 8)
+                {
+                    if (int.TryParse(tempInputString.Substring(0, 2), out int dd) &&
+                        int.TryParse(tempInputString.Substring(2, 2), out int MM) &&
+                        int.TryParse(tempInputString.Substring(4, 4), out int yyyy))
+                    {
+                        try
+                        {
+                            DateTime current = menuSystem.GetDeviceTime();
+                            DateTime newDate = new DateTime(yyyy, MM, dd, current.Hour, current.Minute, current.Second);
+                            
+                            // Вычисляем смещение
+                            menuSystem.GetSettings().timeOffset = newDate - DateTime.Now;
+                            
+                            GoBackToMenu();
+                        }
+                        catch { /* Неверная дата (например, 32 число) */ }
+                    }
+                }
+                break;
+
             case AppState.SetupContrast:
+                // Просто выходим, значение меняется сразу кнопками
                 GoBackToMenu();
                 break;
+            
             case AppState.InfoView:
                 GoBackToMenu();
                 break;
@@ -966,8 +1020,9 @@ public class IKCSU260_MainController : MonoBehaviour
 
     private void UpdateTime()
     {
-        currentTime = currentTime.AddSeconds(Time.deltaTime);
-        displayManager.UpdateTime(currentTime.ToString("HH:mm"));
+        // Используем время из menuSystem (с учетом смещения), а не DateTime.Now
+        DateTime devTime = menuSystem.GetDeviceTime(); 
+        displayManager.UpdateTime(devTime.ToString("HH:mm"));
     }
 
     private void UpdateBatteryIndicator()

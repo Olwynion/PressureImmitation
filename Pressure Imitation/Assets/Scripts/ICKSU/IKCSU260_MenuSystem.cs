@@ -15,7 +15,6 @@ public class IKCSU260_MenuSystem : MonoBehaviour
 
     // Получение времени с учетом "настройки"
     public DateTime GetDeviceTime() { return DateTime.Now + settings.timeOffset; }
-
     
     [System.Serializable]
     public class DeviceSettings
@@ -386,6 +385,26 @@ public class IKCSU260_MenuSystem : MonoBehaviour
         setup.AddChild(setupContrast);
         setup.AddChild(setupAutoOff);
         setup.AddChild(setupInfo);
+        
+        // ----------------------------------------------------------------
+        // МЕНЮ "АРХИВ"
+        // ----------------------------------------------------------------
+        var archiveView = new MenuNode("ArchiveView", "Просмотр");
+        archiveView.onSelect = () => 
+        {
+            // Переход в режим списка архива
+            FindObjectOfType<IKCSU260_MainController>().EnterArchiveList();
+        };
+
+        var archiveClear = new MenuNode("ArchiveClear", "Стереть все");
+        archiveClear.onSelect = () =>
+        {
+            ClearArchive();
+            FindObjectOfType<IKCSU260_MainController>().ShowMessage("Архив очищен", 2.0f);
+        };
+
+        archive.AddChild(archiveView);
+        archive.AddChild(archiveClear);
     }
     
     // Навигация по меню
@@ -872,4 +891,52 @@ public class IKCSU260_MenuSystem : MonoBehaviour
     {
         ResetToMainMenu();
     }
+    
+    [System.Serializable]
+    public class ArchiveRecord
+    {
+        public int id;
+        public DateTime timestamp;
+        public string title; // Например, "Поверка ЭПД"
+        public string description; // Краткие данные (P=..., I=...)
+        public string fullData;    // Полный текст для просмотра
+    }
+    
+    // Внутри класса IKCSU260MenuSystem
+
+    private List<ArchiveRecord> archiveRecords = new List<ArchiveRecord>();
+    private int nextRecordId = 1;
+
+    public void AddToArchive(string title, string desc, string fullData)
+    {
+        var rec = new ArchiveRecord
+        {
+            id = nextRecordId++,
+            timestamp = GetDeviceTime(), // Используем время прибора
+            title = title,
+            description = desc,
+            fullData = fullData
+        };
+        archiveRecords.Add(rec);
+    }
+
+    public List<ArchiveRecord> GetArchiveRecords() { return archiveRecords; }
+
+    public void ClearArchive()
+    {
+        archiveRecords.Clear();
+        nextRecordId = 1;
+    }
+
+    public void DeleteRecord(int id)
+    {
+        archiveRecords.RemoveAll(r => r.id == id);
+    }
+
+    // Тестовые данные для отладки
+    public void AddTestRecord()
+    {
+        AddToArchive("Тест", "P=0.5 МПа", "Тестовая запись архива\nДавление: 0.500 МПа\nТок: 12.00 мА\nСтатус: ОК");
+    }
+
 }

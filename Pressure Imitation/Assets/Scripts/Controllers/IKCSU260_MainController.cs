@@ -41,8 +41,8 @@ public class IKCSU260_MainController : MonoBehaviour
 
     public enum AppState
     {
-        Off, MainMenu, Measurement, Calibration, Editing, RangeSetup, CalibrationProcess,
-        SetupAverage, SetupPrecision, SetupTime, SetupDate, SetupContrast, InfoView, TemporaryMessage
+        Off, MainMenu, Measurement, Calibration, Editing, RangeSetup, CalibrationProcess, ArchiveRecordView,
+        SetupAverage, SetupPrecision, SetupTime, SetupDate, SetupContrast, InfoView, TemporaryMessage, ArchiveList
     }
 
 
@@ -112,7 +112,7 @@ public class IKCSU260_MainController : MonoBehaviour
     {
         inputHandler.OnPowerButton += TogglePower;
         inputHandler.OnBacklightButton += ToggleBacklight;
-        inputHandler.OnArchiveButton += ToggleArchive;
+        inputHandler.OnArchiveButton += HandleRecButton;
         
         inputHandler.OnUpButton += HandleUpButton;
         inputHandler.OnDownButton += HandleDownButton;
@@ -139,6 +139,53 @@ public class IKCSU260_MainController : MonoBehaviour
 
         try
         {
+            if (currentState == AppState.ArchiveList)
+            {
+                var records = menuSystem.GetArchiveRecords();
+                if (records.Count == 0)
+                {
+                    displayManager.DisplayText("АРХИВ ПУСТ", false, false);
+                    return;
+                }
+
+                // Рисуем список (упрощенно: 3-4 записи на экран)
+                StringBuilder sb = new StringBuilder();
+                sb.AppendLine("АРХИВ ЗАПИСЕЙ");
+        
+                int start = archiveScrollIndex;
+                int end = Mathf.Min(start + 4, records.Count); // 4 строки макс
+
+                for (int i = start; i < end; i++)
+                {
+                    string prefix = (i == selectedArchiveIndex) ? ">" : " ";
+                    var r = records[i];
+                    // Формат: > 01.01 12:00 Поверка
+                    sb.AppendLine($"{prefix} {r.timestamp:dd.MM HH:mm} {r.title}");
+                }
+        
+                // Индикаторы прокрутки
+                string arrows = "";
+                if (archiveScrollIndex > 0) arrows += "▲";
+                if (end < records.Count) arrows += "▼";
+        
+                displayManager.DisplayText(sb.ToString(), false, true); // true = режим меню (моноширинный)
+                displayManager.SetIndicatorText(arrows);
+                return;
+            }
+
+            if (currentState == AppState.ArchiveRecordView)
+            {
+                if (currentRecord != null)
+                {
+                    string view = $"ЗАПИСЬ #{currentRecord.id}\n" +
+                                  $"{currentRecord.timestamp:dd.MM.yyyy HH:mm}\n" +
+                                  "----------------\n" +
+                                  currentRecord.fullData;
+                    displayManager.DisplayText(view, false, false);
+                }
+                return;
+            }
+            
             // Если прибор выключен — ничего не рисуем
             if (currentState == AppState.Off) return;
 
@@ -277,14 +324,85 @@ public class IKCSU260_MainController : MonoBehaviour
         displayManager.SetBacklight(isBacklightOn);
     }
 
-    private void ToggleArchive()
+    private void HandleRecButton()
     {
-        isArchiving = !isArchiving;
-        displayManager.UpdateStatus(isArchiving ? "АРХИВ ВКЛ" : "");
+        // Работает только в режиме Измерения
+        if (currentState == AppState.Measurement)
+        {
+            // 1. Получаем текущие данные (сглаженные)
+            float pressure = pressureMeasurement.CurrentPressure;
+            string unit = pressureMeasurement.GetCurrentUnit();
+        
+            // Получаем ток (если нужно)
+            float current = pressureMeasurement.CurrentCurrent; 
+        
+            // Получаем настройки точности для форматирования
+            int prec = menuSystem.GetSettings().precision;
+            string pStr = pressure.ToString("F" + prec);
+            string iStr = current.ToString("F2");
+
+            // 2. Формируем данные для архива
+            // Заголовок в списке
+            string title = "Измерение"; 
+        
+            // Краткое описание в списке
+            string desc = $"{pStr} {unit}"; 
+        
+            // Полный текст при просмотре записи
+            StringBuilder fullData = new StringBuilder();
+            fullData.AppendLine($"Дата: {menuSystem.GetDeviceTime():dd.MM.yyyy HH:mm:ss}");
+            fullData.AppendLine($"Режим: Давление");
+            fullData.AppendLine($"Значение: {pStr} {unit}");
+            // Можно добавить ток, если он актуален
+            // fullData.AppendLine($"Ток: {iStr} мА");
+
+            // 3. Сохраняем в память
+            menuSystem.AddToArchive(title, desc, fullData.ToString());
+
+            // 4. Визуальное подтверждение (мигание экрана)
+            // Вместо вывода текста "Сохранено"
+            displayManager.FlashDisplay(0.15f);
+        }
     }
 
     private void HandleUpButton()
     {
+        if (currentState == AppState.ArchiveList)
+        {
+            if (selectedArchiveIndex > 0)
+            {
+                selectedArchiveIndex--;
+                // Скроллинг
+                if (selectedArchiveIndex < archiveScrollIndex)
+                    archiveScrollIndex = selectedArchiveIndex;
+                RenderMenu();
+            }
+            return;
+        }
+        
+        if (currentState == AppState.ArchiveRecordView)
+        {
+            var records = menuSystem.GetArchiveRecords();
+            if (records.Count == 0) return;
+
+            int currentIndex = records.IndexOf(currentRecord);
+        
+            // Циклический переход
+            if (currentIndex > 0)
+            {
+                currentIndex--; // Обычный переход назад
+            }
+            else
+            {
+                currentIndex = records.Count - 1; // Переход в конец (loop)
+            }
+
+            // Применяем
+            selectedArchiveIndex = currentIndex; // Синхронизация списка
+            EnterArchiveRecordView(records[currentIndex]);
+            return;
+        }
+        
         if (currentState == AppState.SetupContrast)
         {
             var s = menuSystem.GetSettings();
@@ -332,6 +450,43 @@ public class IKCSU260_MainController : MonoBehaviour
 
     private void HandleDownButton()
     {
+        if (currentState == AppState.ArchiveList)
+        {
+            var list = menuSystem.GetArchiveRecords();
+            if (selectedArchiveIndex < list.Count - 1)
+            {
+                selectedArchiveIndex++;
+                // Скроллинг (4 элемента на экран)
+                if (selectedArchiveIndex >= archiveScrollIndex + 4)
+                    archiveScrollIndex = selectedArchiveIndex - 3;
+                RenderMenu();
+            }
+            return;
+        }
+        
+        if (currentState == AppState.ArchiveRecordView)
+        {
+            var records = menuSystem.GetArchiveRecords();
+            if (records.Count == 0) return;
+
+            int currentIndex = records.IndexOf(currentRecord);
+        
+            // Циклический переход
+            if (currentIndex < records.Count - 1)
+            {
+                currentIndex++; // Обычный переход вперед
+            }
+            else
+            {
+                currentIndex = 0; // Переход в начало (loop)
+            }
+
+            // Применяем
+            selectedArchiveIndex = currentIndex;
+            EnterArchiveRecordView(records[currentIndex]);
+            return;
+        }
+        
         if (currentState == AppState.SetupContrast)
         {
             var s = menuSystem.GetSettings();
@@ -377,6 +532,16 @@ public class IKCSU260_MainController : MonoBehaviour
 
     private void HandleEnterButton()
     {
+        if (currentState == AppState.ArchiveList)
+        {
+            var list = menuSystem.GetArchiveRecords();
+            if (list.Count > 0 && selectedArchiveIndex < list.Count)
+            {
+                EnterArchiveRecordView(list[selectedArchiveIndex]);
+            }
+            return;
+        }
+
         switch (currentState)
         {
             case AppState.SetupAverage:
@@ -498,6 +663,17 @@ public class IKCSU260_MainController : MonoBehaviour
     
     private void HandleEscapeButton()
     {
+        if (currentState == AppState.ArchiveRecordView)
+        {
+            EnterArchiveList(); // Назад к списку
+            return;
+        }
+        if (currentState == AppState.ArchiveList)
+        {
+            GoBackToMenu(); // Назад в меню "Архив"
+            return;
+        }
+
         // 1. Выход из режимов настройки (новые состояния)
         if (currentState == AppState.SetupAverage ||
             currentState == AppState.SetupPrecision ||
@@ -1104,6 +1280,26 @@ public class IKCSU260_MainController : MonoBehaviour
         currentState = AppState.TemporaryMessage;
         messageTimer = duration;
         displayManager.DisplayText(msg, false, false);
+    }
+    
+    // Поля для навигации по архиву
+    private int archiveScrollIndex = 0;
+    private int selectedArchiveIndex = 0;
+    private IKCSU260_MenuSystem.ArchiveRecord currentRecord = null;
+
+    public void EnterArchiveList()
+    {
+        currentState = AppState.ArchiveList;
+        selectedArchiveIndex = 0;
+        archiveScrollIndex = 0;
+        RenderMenu();
+    }
+
+    public void EnterArchiveRecordView(IKCSU260_MenuSystem.ArchiveRecord record)
+    {
+        currentState = AppState.ArchiveRecordView;
+        currentRecord = record;
+        RenderMenu();
     }
 
 }

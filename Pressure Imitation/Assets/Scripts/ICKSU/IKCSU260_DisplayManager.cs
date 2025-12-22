@@ -244,4 +244,31 @@ public class IKCSU260_DisplayManager : MonoBehaviour
         if (statusLine != null) statusLine.color = c;
         if (batteryIndicator != null) batteryIndicator.color = c;
     }
+    
+    public void FlashDisplay(float duration = 0.2f)
+    {
+        StartCoroutine(FlashRoutine(duration));
+    }
+    
+    private System.Collections.IEnumerator FlashRoutine(float duration)
+    {
+        // 1. Выключаем текст (или делаем прозрачным / черным)
+        // Сохраняем текущую альфу
+        float oldAlpha = currentAlpha; 
+    
+        // "Гасим" экран (альфа = 0) или делаем инверсию цвета
+        // Простой вариант: скрыть текст
+        if (displayText != null) displayText.enabled = false;
+    
+        // Ждем
+        yield return new WaitForSeconds(duration);
+    
+        // 2. Включаем обратно
+        if (displayText != null) displayText.enabled = true;
+    
+        // Либо через альфу:
+        // SetDisplayContrast(0); // Темный
+        // yield return new WaitForSeconds(duration);
+        // SetDisplayContrast((int)((oldAlpha - 0.2f)/0.8f * 100)); // Восстанавливаем (сложновато)
+    }
 }

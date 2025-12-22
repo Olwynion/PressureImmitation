@@ -36,19 +36,18 @@ namespace IKCSU260.MainController
         // Переменные времени выполнения
         private AppState currentState = AppState.Off;
         private string currentInput = "";
-        private string tempInputString = ""; // Буфер для ввода настроек
+        private string tempInputString = ""; 
         
         private float _displayUpdateTimer = 0f;
         private float _cachedSimulatedCurrent = 4f;
         private float messageTimer = 0f;
         
-        // Защита рендеринга
         private bool _isRenderingMenu = false;
 
-        // Навигация архива
         private int archiveScrollIndex = 0;
         private int selectedArchiveIndex = 0;
         private MenuSystem.ArchiveRecord currentRecord = null;
+        public MenuSystem.EmulationData emulationData;
         #endregion
 
         #region Enums
@@ -69,6 +68,7 @@ namespace IKCSU260.MainController
 
         private void Update()
         {
+            // ГЛАВНОЕ: Если выключено, ничего не обновляем!
             if (!isPowerOn) return;
 
             ValidateState();
@@ -86,7 +86,17 @@ namespace IKCSU260.MainController
             menuSystem.Initialize();
             inputHandler.Initialize();
             pressureMeasurement.Initialize();
-            UpdateBatteryIndicator();
+            
+            // --- ПОЛНАЯ ОЧИСТКА ПРИ СТАРТЕ ---
+            isPowerOn = false;
+            currentState = AppState.Off;
+            
+            displayManager.SetBacklight(false); 
+            displayManager.ClearDisplay();
+            displayManager.UpdateStatus("");
+            displayManager.SetIndicatorText(""); // Скрываем стрелочки
+            displayManager.UpdateTime("");       // Скрываем время
+            displayManager.UpdateBattery("");    // Скрываем батарейку
         }
 
         private void SetupEventHandlers()
@@ -110,7 +120,6 @@ namespace IKCSU260.MainController
         #region Main Loop Logic
         private void ValidateState()
         {
-            // Синхронизация состояний меню и контроллера
             if (menuSystem.IsInResultsMode && currentState != AppState.Calibration)
             {
                 currentState = AppState.Calibration;
@@ -119,6 +128,7 @@ namespace IKCSU260.MainController
 
         private void UpdateDeviceTime()
         {
+            // Обновляем время ТОЛЬКО если включено (проверка в Update уже есть)
             DateTime devTime = menuSystem.GetDeviceTime();
             displayManager.UpdateTime(devTime.ToString("HH:mm"));
         }
@@ -198,7 +208,6 @@ namespace IKCSU260.MainController
                         displayManager.DisplayText("О приборе\nИКСУ-260Ex\nSW 1.2 PCB 1.3\nwww.elemer.ru", false, false);
                         break;
                     case AppState.RangeSetup:
-                        // UpdateRangeSetupDisplay вызывается отдельно при вводе
                         break;
                     case AppState.Off:
                         break;
@@ -316,13 +325,11 @@ namespace IKCSU260.MainController
             int stepIndex = Mathf.Clamp(calData.currentCalibrationStep, 0, calData.calibrationPoints.Count - 1);
             var pt = calData.calibrationPoints[stepIndex];
 
-            // --- Расчеты давления и тока ---
             float rawPressure = pressureMeasurement.CurrentPressure;
             float cleanPressureInTestUnits = pressureMeasurement.ConvertPressure(rawPressure, pressureMeasurement.BaseUnit, calData.testSensorUnit);
 
             UpdateSimulatedCurrent(calData, cleanPressureInTestUnits, pt);
 
-            // --- Форматирование вывода ---
             int precision = menuSystem.GetSettings().precision;
             string fmt = "F" + precision;
 
@@ -380,21 +387,32 @@ namespace IKCSU260.MainController
                 isEditingNumber = false;
                 currentInput = "";
                 menuSystem.ResetToMainMenu();
+                
+                isBacklightOn = true;
+                displayManager.SetBacklight(true);
                 displayManager.SetDisplayContrast(menuSystem.GetSettings().contrast);
                 displayManager.UpdateStatus("Готов к работе");
+                UpdateBatteryIndicator(); // Показываем батарейку при включении
                 RenderMenu();
             }
             else
             {
                 currentState = AppState.Off;
                 pressureMeasurement.StopMeasurement();
+                
+                // ПОЛНАЯ ОЧИСТКА ЭКРАНА
                 displayManager.ClearDisplay();
                 displayManager.UpdateStatus("");
+                displayManager.SetIndicatorText(""); // Убираем стрелки 1/6
+                displayManager.UpdateTime("");       // Убираем часы
+                displayManager.UpdateBattery("");    // Убираем батарейку
+                displayManager.SetBacklight(false);
             }
         }
 
         private void ToggleBacklight()
         {
+            if (!isPowerOn) return; 
             isBacklightOn = !isBacklightOn;
             displayManager.SetBacklight(isBacklightOn);
         }
@@ -403,18 +421,10 @@ namespace IKCSU260.MainController
         {
             if (currentState != AppState.Measurement) return;
 
-            // 1. Получаем сырые данные (обычно МПа)
             float rawPressure = pressureMeasurement.CurrentPressure;
             string currentUnit = pressureMeasurement.GetCurrentUnit();
-            
-            // 2. ИСПРАВЛЕНИЕ: Конвертируем в отображаемые единицы перед сохранением
-            float convertedPressure = pressureMeasurement.ConvertPressure(
-                rawPressure, 
-                pressureMeasurement.BaseUnit, 
-                currentUnit
-            );
+            float convertedPressure = pressureMeasurement.ConvertPressure(rawPressure, pressureMeasurement.BaseUnit, currentUnit);
 
-            // 3. Форматируем уже сконвертированное значение
             string pStr = convertedPressure.ToString("F" + menuSystem.GetSettings().precision);
 
             StringBuilder fullData = new StringBuilder();
@@ -484,7 +494,6 @@ namespace IKCSU260.MainController
             int idx = records.IndexOf(currentRecord);
             idx = up ? (idx - 1) : (idx + 1);
             
-            // Циклический переход
             if (idx < 0) idx = records.Count - 1;
             if (idx >= records.Count) idx = 0;
 
@@ -741,7 +750,6 @@ namespace IKCSU260.MainController
             displayManager.UpdateBattery("100%");
         }
 
-        // --- Archive Helpers ---
         public void EnterArchiveList()
         {
             currentState = AppState.ArchiveList;
@@ -757,7 +765,6 @@ namespace IKCSU260.MainController
             RenderMenu();
         }
 
-        // --- Setup Entry Points ---
         public void EnterSetupAverage() { currentState = AppState.SetupAverage; tempInputString = menuSystem.GetSettings().averaging.ToString(); RenderMenu(); }
         public void EnterSetupPrecision() { currentState = AppState.SetupPrecision; tempInputString = menuSystem.GetSettings().precision.ToString(); RenderMenu(); }
         public void EnterSetupTime() { currentState = AppState.SetupTime; tempInputString = menuSystem.GetDeviceTime().ToString("HHmmss"); RenderMenu(); }
@@ -772,8 +779,7 @@ namespace IKCSU260.MainController
             displayManager.DisplayText(msg, false, false);
         }
 
-        // --- Calibration Helpers ---
-        public void StartPressureMeasurement()
+        internal void StartPressureMeasurement()
         {
             currentState = AppState.Measurement;
             pressureMeasurement.StartMeasurement();
@@ -889,5 +895,27 @@ namespace IKCSU260.MainController
         public bool IsCalibrationActive() => menuSystem.GetCalibrationData()?.isCalibrationActive ?? false;
         public AppState GetCurrentState() => currentState;
         #endregion
+        
+        public void EmulatePt100(float resistance, float temp)
+        {
+            emulationData.emulatedValue = temp;
+            emulationData.unit = "°C";
+            ShowMessage($"Pt100: {resistance:F3} Ом = {temp:F2}°C", 2f);
+            Debug.Log($"Эмуляция Pt100: {temp}°C");
+        }
+
+        public void EmulateThermocouple(string type, float temp)
+        {
+            emulationData.sensorType = type;
+            emulationData.emulatedValue = temp;
+            ShowMessage($"{type}: {temp:F1}°C", 2f);
+        }
+
+        public void EmulateAnalog(float min, float max, string unit)
+        {
+            emulationData.unit = unit;
+            emulationData.emulatedValue = (min + max) / 2f;
+            ShowMessage($"{min}-{max} {unit}", 2f);
+        }
     }
 }

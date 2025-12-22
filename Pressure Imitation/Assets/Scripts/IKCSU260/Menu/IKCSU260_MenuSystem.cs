@@ -42,11 +42,14 @@ namespace IKCSU260.Menu
         
         public DateTime GetDeviceTime() => DateTime.Now + settings.timeOffset;
         public string GetSelectedItemId() => currentNode?.selectedChild?.id ?? "";
+        private MainController.MainController mainController;
         #endregion
 
         #region Initialization
         public void Initialize()
         {
+            mainController = FindObjectOfType<MainController.MainController>();
+            emulationData = new EmulationData();
             calibrationData = new CalibrationData();
             CreateMenuStructure();
             ResetToMainMenu();
@@ -54,23 +57,23 @@ namespace IKCSU260.Menu
 
         private void CreateMenuStructure()
         {
-            rootNode = new MenuNode("Главное меню");
-
-            var measurement = new MenuNode("Измерение");
-            var emulation = new MenuNode("Эмуляция");
-            var calibration = new MenuNode("Поверка ПД");
-            var setup = new MenuNode("Настройки");
-            var archive = new MenuNode("Архив");
-            var service = new MenuNode("Сервис");
+            rootNode = new MenuNode("root");
+            var measurement = new MenuNode("measurement", "Измерения");
+            var emulation = new MenuNode("emulation", "Эмуляция");  // НОВОЕ!
+            var calibration = new MenuNode("calibration", "Калибровка");
+            var setup = new MenuNode("setup", "Настройки");
+            var archive = new MenuNode("archive", "Архив");
+            var service = new MenuNode("service", "Сервис");
 
             rootNode.AddChild(measurement);
-            rootNode.AddChild(emulation);
+            rootNode.AddChild(emulation);  // НОВОЕ!
             rootNode.AddChild(calibration);
             rootNode.AddChild(setup);
             rootNode.AddChild(archive);
             rootNode.AddChild(service);
 
             CreateMeasurementMenu(measurement);
+            CreateEmulationMenu(emulation);  // НОВОЕ!
             CreateCalibrationMenu(calibration);
             CreateSettingsMenu(setup);
             CreateArchiveMenu(archive);
@@ -94,6 +97,42 @@ namespace IKCSU260.Menu
                 else Debug.LogError("MainController not found!");
             };
             parent.AddChild(pressureNode);
+        }
+        
+        private void CreateEmulationMenu(MenuNode parent)
+        {
+            // 2.5.1 Выбор типа датчика
+            var typeNode = new MenuNode("emul_type", "2.5.1 Тип датчика");
+            AddActionNode(typeNode, "Pt100", () => { emulationData.sensorType = "Pt100"; emulationData.pt100Type = "IEC385"; });
+            AddActionNode(typeNode, "IEC385", () => { emulationData.pt100Type = "IEC385"; });
+            AddActionNode(typeNode, "J термопара", () => { emulationData.sensorType = "J"; });
+            AddActionNode(typeNode, "K термопара", () => { emulationData.sensorType = "K"; });
+            AddActionNode(typeNode, "S термопара", () => { emulationData.sensorType = "S"; });
+            AddActionNode(typeNode, "L термопара", () => { emulationData.sensorType = "L"; });
+            AddActionNode(typeNode, "N термопара", () => { emulationData.sensorType = "N"; });
+            parent.AddChild(typeNode);
+
+            // 2.5.2 Эмуляция Pt100/IEC385
+            var pt100Node = new MenuNode("emul_pt100", "2.5.2 Pt100");
+            AddActionNode(pt100Node, "50 Ом 1.428", () => mainController.EmulatePt100(50f, 1.428f));
+            AddActionNode(pt100Node, "100 Ом 78.46", () => mainController.EmulatePt100(100f, 78.46f));
+            AddActionNode(pt100Node, "32.01°C", () => mainController.EmulatePt100(32.01f, 7.437f));
+            parent.AddChild(pt100Node);
+
+            // 2.5.3 Эмуляция термопар
+            var tcNode = new MenuNode("emul_tc", "2.5.3 Термопары");
+            AddActionNode(tcNode, "J -210°C", () => mainController.EmulateThermocouple("J", -210f));
+            AddActionNode(tcNode, "K 100°C", () => mainController.EmulateThermocouple("K", 100f));
+            AddActionNode(tcNode, "L 200°C", () => mainController.EmulateThermocouple("L", 200f));
+            parent.AddChild(tcNode);
+
+            // 2.5.4 Эмуляция аналоговых сигналов
+            var analogNode = new MenuNode("emul_analog", "2.5.4 Аналоговые");
+            AddActionNode(analogNode, "0-5V", () => mainController.EmulateAnalog(0f, 5f, "V"));
+            AddActionNode(analogNode, "4-20mA", () => mainController.EmulateAnalog(4f, 20f, "mA"));
+            AddActionNode(analogNode, "Bar", () => mainController.EmulateAnalog(0f, 10f, "Bar"));
+            AddActionNode(analogNode, "psi", () => mainController.EmulateAnalog(0f, 150f, "psi"));
+            parent.AddChild(analogNode);
         }
 
         private void CreateCalibrationMenu(MenuNode parent)
@@ -269,24 +308,27 @@ namespace IKCSU260.Menu
         public string GetCurrentDisplayText()
         {
             if (isInResultsMode)
-            {
-                return (resultPages.Count > 0) ? resultPages[currentResultPage] : "Нет данных\n\nEsc - выход";
-            }
+                return resultPages.Count > 0 ? resultPages[currentResultPage] : "";
 
             if (currentNode == null) return "";
 
             StringBuilder sb = new StringBuilder();
-            if (currentNode.id == "Поверка ПД" && currentNode.parent == rootNode)
-                sb.AppendLine("ПОВЕРКА ПРЕОБРАЗОВАТЕЛЯ\nДАВЛЕНИЯ");
-            else
-                sb.AppendLine(currentNode.displayName);
 
-            sb.AppendLine();
+            // ← ИСПРАВЛЕНИЕ: Специальный заголовок для главного меню
+            if (currentNode.id == "root" || currentNode == rootNode)
+            {
+                sb.AppendLine("Главное меню");
+                sb.AppendLine("");
+            }
+            else
+            {
+                sb.AppendLine(currentNode.displayName);
+            }
 
             MenuNode[] children = currentNode.GetChildren();
             if (children.Length == 0)
             {
-                sb.AppendLine("Нет доступных пунктов");
+                sb.AppendLine("Нет подменю");
                 return sb.ToString();
             }
 
@@ -294,7 +336,7 @@ namespace IKCSU260.Menu
             for (int i = menuScrollOffset; i < end; i++)
             {
                 var child = children[i];
-                string prefix = (child == currentNode.selectedChild) ? "> " : "  ";
+                string prefix = child == currentNode.selectedChild ? ">" : " ";
                 sb.AppendLine(prefix + GetShortDisplayName(child));
             }
 
@@ -304,17 +346,22 @@ namespace IKCSU260.Menu
         public string GetIndicatorText()
         {
             if (isInResultsMode)
-                return (resultPages.Count > 0) ? $"Стр. {currentResultPage + 1}/{resultPages.Count}" : "";
+                return resultPages.Count > 0 ? $"{currentResultPage + 1}/{resultPages.Count}" : "";
 
-            if (currentNode == null || currentNode.childCount <= 0) return "";
+            if (currentNode == null || currentNode.childCount == 0) return "";
+            
+            if (currentNode.id == "root")
+                return "1/6";
 
             int selected = GetCurrentSelectedIndex() + 1;
             int total = currentNode.childCount;
-            
             bool canUp = menuScrollOffset > 0;
-            bool canDown = (menuScrollOffset + MAX_VISIBLE_ITEMS) < total;
-            string arrows = (canUp ? "↑" : "") + (canDown ? "↓" : "");
-            
+            bool canDown = menuScrollOffset + MAX_VISIBLE_ITEMS < total;
+
+            string arrows = "";
+            if (canUp) arrows += "↑";
+            if (canDown) arrows += "↓";
+
             return string.IsNullOrEmpty(arrows) ? $"{selected}/{total}" : $"{selected}/{total} {arrows}";
         }
 
@@ -534,6 +581,16 @@ namespace IKCSU260.Menu
         #endregion
 
         #region Data Structures
+        [System.Serializable]
+        public class EmulationData
+        {
+            public string sensorType = "Pt100";
+            public string pt100Type = "IEC385";
+            public float emulatedValue = 0f;
+            public string unit = "°C";
+        }
+
+        public EmulationData emulationData = new EmulationData();
         [System.Serializable]
         public class DeviceSettings
         {

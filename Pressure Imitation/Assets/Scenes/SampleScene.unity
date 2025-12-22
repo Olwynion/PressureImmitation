@@ -2644,8 +2644,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   numberText: {fileID: 445727126}
   pressureBridge: {fileID: 653407746}
-  minIncrease: 1
-  maxIncrease: 1
+  minIncrease: 0.01
+  maxIncrease: 0.5
   animationDuration: 0.5
   valve1: {fileID: 366179134}
   valve2: {fileID: 1701882169}
@@ -2999,7 +2999,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &445727124
 RectTransform:
   m_ObjectHideFlags: 0
@@ -4977,6 +4977,11 @@ MonoBehaviour:
   pressureMeasurement: {fileID: 653407747}
   pressureBridge: {fileID: 653407746}
   testSensorEmulator: {fileID: 653407752}
+  emulationData:
+    sensorType: Pt100
+    pt100Type: IEC385
+    emulatedValue: 0
+    unit: "\xB0C"
 --- !u!114 &653407746
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5024,6 +5029,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   defaultAccuracyClass: 0.5
+  emulationData:
+    sensorType: Pt100
+    pt100Type: IEC385
+    emulatedValue: 0
+    unit: "\xB0C"
 --- !u!114 &653407749
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -6419,7 +6429,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &918896028
 RectTransform:
   m_ObjectHideFlags: 0

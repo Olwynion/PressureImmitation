@@ -2643,7 +2643,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   numberText: {fileID: 445727126}
-  pressureBridge: {fileID: 0}
+  pressureBridge: {fileID: 653407746}
   minIncrease: 0.05
   maxIncrease: 0.5
   animationDuration: 0.5
@@ -5010,7 +5010,7 @@ MonoBehaviour:
   - "\u043A\u0433\u0441/\u0441\u043C\xB2"
   - bar
   - psi
-  menuSystem: {fileID: 0}
+  menuSystem: {fileID: 653407748}
 --- !u!114 &653407748
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5080,9 +5080,8 @@ MonoBehaviour:
   indicatorText: {fileID: 1042148613}
   textColor: {r: 0, g: 0, b: 1, a: 1}
   menuFontSize: 16
-  measurementFontSize: 24
   measurementValueFontSize: 32
-  maxLines: 6
+  currentAlpha: 1
 --- !u!4 &653407751
 Transform:
   m_ObjectHideFlags: 0
@@ -5115,6 +5114,8 @@ MonoBehaviour:
   noiseLevel: 0.005
   gainError: 1
   offsetError: 0
+  baseErrorPercent: 0.5
+  hysteresisPercent: 0.3
 --- !u!1 &695172408
 GameObject:
   m_ObjectHideFlags: 0

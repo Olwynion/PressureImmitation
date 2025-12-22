@@ -1,3 +1,4 @@
+using IKCSU260.Menu;
 using UnityEngine;
 
 public class TestSensorEmulator : MonoBehaviour
@@ -10,6 +11,10 @@ public class TestSensorEmulator : MonoBehaviour
     [Header("Калибровочные коэффициенты")]
     [SerializeField] private float gainError = 1.02f; // Ошибка усиления
     [SerializeField] private float offsetError = 0.05f; // Смещение нуля
+    
+    [Header("Погрешность и гистерезис")]
+    [SerializeField] private float baseErrorPercent = 0.5f;  // Базовая погрешность ±0.5%
+    [SerializeField] private float hysteresisPercent = 0.3f; // Гистерезис ±0.3%
     
     private float lastPressure = 0f;
     private bool isRising = true;
@@ -26,43 +31,30 @@ public class TestSensorEmulator : MonoBehaviour
     }
 
     // Метод для получения показаний поверяемого датчика
-    public float GetTestSensorReading(float referencePressure, string unit, bool isForwardDirection)
+    public float GetTestSensorReading(float referencePressure, string unit, bool isForwardPass)
     {
-        // 1. Базовое значение с систематическими ошибками
-        float baseValue = referencePressure * gainError + offsetError;
+        // 1. Базовая погрешность (случайная для реализма)
+        float baseError = (Random.Range(-1f, 1f) * baseErrorPercent / 100f) * referencePressure;
         
-        // 2. Детекция резкого изменения (сброс клапаном)
-        // Если давление скакнуло более чем на 0.05 за кадр — это сброс
-        float delta = Mathf.Abs(referencePressure - lastPressure);
-        bool isRapidChange = delta > 0.05f;
-
-        // 3. Расчет гистерезиса
-        float hysteresisEffect = 0f;
-        
-        // Если это не резкий сброс И мы идем назад (обратный ход поверки)
-        // То мембрана "запаздывает", показывая чуть больше
-        if (!isRapidChange && !isForwardDirection)
+        float hysteresisOffset = 0f;
+        if (!isForwardPass) // Обратный ход
         {
-            hysteresisEffect = hysteresis;
+            // На обратном ходу датчик "запаздывает" — показывает значение 
+            // как будто давление еще чуть выше/ниже
+            hysteresisOffset = Random.Range(-1f, 1f) * hysteresisPercent / 100f * referencePressure;
         }
         
-        // 4. Добавляем случайный шум (если разрешено и нет резкого сброса)
-        float noise = 0f;
-        if (_isNoiseEnabled && !isRapidChange)
-        {
-            noise = Random.Range(-noiseLevel, noiseLevel);
-        }
+        // 3. ИТОГОВОЕ искажение
+        float testReading = referencePressure + baseError + hysteresisOffset;
         
-        // 5. Итоговое значение
-        float result = baseValue + hysteresisEffect + noise;
+        // 4. Ограничение по диапазону (не уходим за пределы)
+        var calData = FindObjectOfType<MenuSystem>().GetCalibrationData();
+        float clamped = Mathf.Clamp(testReading, calData.lowerLimit, calData.upperLimit);
         
-        // Обновляем память (для дельты в следующем кадре)
-        if (referencePressure > lastPressure) isRising = true;
-        else if (referencePressure < lastPressure) isRising = false;
+        Debug.Log($"Эмуляция: Ref={referencePressure:F2}, Forward={isForwardPass}, " +
+                  $"Error={baseError:F3}, Hyst={hysteresisOffset:F3}, Test={clamped:F2}");
         
-        lastPressure = referencePressure;
-        
-        return Mathf.Max(0f, result);
+        return clamped;
     }
     
     // Метод для сброса гистерезиса

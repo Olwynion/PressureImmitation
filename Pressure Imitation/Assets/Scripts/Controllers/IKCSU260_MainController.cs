@@ -256,6 +256,7 @@ public class IKCSU260_MainController : MonoBehaviour
             menuSystem.ResetToMainMenu();
             
             RenderMenu();
+            displayManager.SetDisplayContrast(menuSystem.GetSettings().contrast);
             displayManager.UpdateStatus("Готов к работе");
         }
         else
@@ -289,8 +290,12 @@ public class IKCSU260_MainController : MonoBehaviour
             var s = menuSystem.GetSettings();
             if (s.contrast < 100)
             {
-                s.contrast += 5; // Шаг 5%
-                RenderMenu(); // Перерисовка экрана
+                s.contrast += 5;
+            
+                // ВЫЗОВ ОБНОВЛЕНИЯ ДИСПЛЕЯ
+                displayManager.SetDisplayContrast(s.contrast);
+            
+                RenderMenu();
             }
             return;
         }
@@ -333,6 +338,10 @@ public class IKCSU260_MainController : MonoBehaviour
             if (s.contrast > 0)
             {
                 s.contrast -= 5;
+            
+                // ВЫЗОВ ОБНОВЛЕНИЯ ДИСПЛЕЯ
+                displayManager.SetDisplayContrast(s.contrast);
+
                 RenderMenu();
             }
             return;

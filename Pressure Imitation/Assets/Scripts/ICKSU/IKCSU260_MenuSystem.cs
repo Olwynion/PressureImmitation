@@ -24,7 +24,7 @@ public class IKCSU260_MenuSystem : MonoBehaviour
         public int precision = 3;
         public bool relayTest = false;
         public bool soundEnabled = true;
-        public int contrast = 50; // 0..100
+        public int contrast = 100; // 0..100
         public bool autoOff = true;
         // Время и дата системные, но можно хранить смещение (offset), если нужно менять.
         // Для простоты будем менять системное время (в симуляции просто храним shift).

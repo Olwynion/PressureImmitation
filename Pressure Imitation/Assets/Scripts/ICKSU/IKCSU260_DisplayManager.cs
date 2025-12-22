@@ -17,7 +17,8 @@ public class IKCSU260_DisplayManager : MonoBehaviour
     [SerializeField] private int measurementFontSize = 32;
     [SerializeField] private int measurementValueFontSize = 40;
     [SerializeField] private int maxLines = 6;
-
+    
+    public float currentAlpha = 1.0f; 
     private RectTransform displayRect;
     private bool isMeasurementMode = false;
 
@@ -75,7 +76,12 @@ public class IKCSU260_DisplayManager : MonoBehaviour
         if (displayText == null) return;
 
         isMeasurementMode = false;
-        displayText.color = textColor;
+        
+        // Применяем цвет с учетом текущего контраста
+        Color c = textColor;
+        c.a = currentAlpha; 
+        displayText.color = c;
+        
         displayText.fontStyle = FontStyles.Normal;
 
         // Выравнивание
@@ -88,7 +94,7 @@ public class IKCSU260_DisplayManager : MonoBehaviour
 
         if (isMenu)
         {
-            // СПИСОК МЕНЮ: строго фиксированный размер, чтобы строки не прыгали
+            // СПИСОК МЕНЮ: строго фиксированный размер
             displayText.enableWordWrapping = false;
             displayText.overflowMode = TextOverflowModes.Overflow;
             displayText.enableAutoSizing = false; 
@@ -96,13 +102,13 @@ public class IKCSU260_DisplayManager : MonoBehaviour
         }
         else
         {
-            // РЕЗУЛЬТАТЫ / ИНСТРУКЦИИ: автосайз, чтобы влез длинный текст
+            // РЕЗУЛЬТАТЫ / ИНСТРУКЦИИ: автосайз
             displayText.enableWordWrapping = true;
             displayText.overflowMode = TextOverflowModes.Overflow;
             displayText.enableAutoSizing = true;
             displayText.fontSizeMax = menuFontSize;
             displayText.fontSizeMin = 10;
-            displayText.fontSize = menuFontSize; // стартовое значение
+            displayText.fontSize = menuFontSize;
         }
     }
 
@@ -111,7 +117,12 @@ public class IKCSU260_DisplayManager : MonoBehaviour
         if (displayText == null) return;
 
         isMeasurementMode = true;
-        displayText.color = textColor;
+
+        // Применяем цвет с учетом текущего контраста
+        Color c = textColor;
+        c.a = currentAlpha;
+        displayText.color = c;
+
         displayText.fontSize = measurementValueFontSize;
         displayText.fontStyle = FontStyles.Bold;
 
@@ -211,4 +222,26 @@ public class IKCSU260_DisplayManager : MonoBehaviour
     }
 
     public bool IsInMeasurementMode => isMeasurementMode;
+    public void SetDisplayContrast(int contrastPercent)
+    {
+        // Вычисляем альфу и сохраняем
+        currentAlpha = 0.2f + (contrastPercent / 100f) * 0.8f;
+        
+        // Применяем ко всем элементам ПРЯМО СЕЙЧАС (чтобы видеть эффект при настройке)
+        ApplyColorToAllElements();
+    }
+
+    // Вспомогательный метод применения цвета
+    private void ApplyColorToAllElements()
+    {
+        // Создаем цвет с учетом текущей альфы
+        Color c = textColor;
+        c.a = currentAlpha;
+
+        if (displayText != null) displayText.color = c;
+        if (indicatorText != null) indicatorText.color = c;
+        if (timeDisplay != null) timeDisplay.color = c;
+        if (statusLine != null) statusLine.color = c;
+        if (batteryIndicator != null) batteryIndicator.color = c;
+    }
 }

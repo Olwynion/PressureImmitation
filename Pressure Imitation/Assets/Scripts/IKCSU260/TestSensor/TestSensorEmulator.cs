@@ -1,3 +1,4 @@
+using IKCSU260.MainController;
 using IKCSU260.Menu;
 using UnityEngine;
 
@@ -51,8 +52,8 @@ public class TestSensorEmulator : MonoBehaviour
         var calData = FindObjectOfType<MenuSystem>().GetCalibrationData();
         float clamped = Mathf.Clamp(testReading, calData.lowerLimit, calData.upperLimit);
         
-        Debug.Log($"Эмуляция: Ref={referencePressure:F2}, Forward={isForwardPass}, " +
-                  $"Error={baseError:F3}, Hyst={hysteresisOffset:F3}, Test={clamped:F2}");
+        //  Debug.Log($"Эмуляция: Ref={referencePressure:F2}, Forward={isForwardPass}, " +
+                  // $"Error={baseError:F3}, Hyst={hysteresisOffset:F3}, Test={clamped:F2}");
         
         return clamped;
     }

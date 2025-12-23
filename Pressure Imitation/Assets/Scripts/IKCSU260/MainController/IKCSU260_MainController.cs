@@ -13,7 +13,8 @@ namespace IKCSU260.MainController
     {
         #region Inspector References
         [Header("Ссылки")]
-        [SerializeField] private DisplayManager displayManager;
+        [SerializeField]
+        public DisplayManager displayManager;
         [SerializeField] private MenuSystem menuSystem;
         [SerializeField] private InputHandler inputHandler;
         [SerializeField] private PressureMeasurement pressureMeasurement;
@@ -174,7 +175,8 @@ namespace IKCSU260.MainController
         #endregion
 
         #region Rendering
-        private void RenderMenu()
+
+        public void RenderMenu()
         {
             if (_isRenderingMenu || !isPowerOn || currentState == AppState.TemporaryMessage) return;
             
@@ -797,7 +799,7 @@ namespace IKCSU260.MainController
             }
         }
 
-        private void EnterRangeSetupMode()
+        public void EnterRangeSetupMode()
         {
             currentState = AppState.RangeSetup;
             isEditingRange = true;

@@ -59,21 +59,21 @@ namespace IKCSU260.Menu
         {
             rootNode = new MenuNode("root");
             var measurement = new MenuNode("measurement", "Измерения");
-            var emulation = new MenuNode("emulation", "Эмуляция");  // НОВОЕ!
-            var calibration = new MenuNode("calibration", "Калибровка");
+            var emulation = new MenuNode("emulation", "Эмуляция");
+            var calibration = new MenuNode("calibration", "Поверка ПД");
             var setup = new MenuNode("setup", "Настройки");
             var archive = new MenuNode("archive", "Архив");
             var service = new MenuNode("service", "Сервис");
 
             rootNode.AddChild(measurement);
-            rootNode.AddChild(emulation);  // НОВОЕ!
+            rootNode.AddChild(emulation);
             rootNode.AddChild(calibration);
             rootNode.AddChild(setup);
             rootNode.AddChild(archive);
             rootNode.AddChild(service);
 
             CreateMeasurementMenu(measurement);
-            CreateEmulationMenu(emulation);  // НОВОЕ!
+            CreateEmulationMenu(emulation);
             CreateCalibrationMenu(calibration);
             CreateSettingsMenu(setup);
             CreateArchiveMenu(archive);
@@ -137,6 +137,9 @@ namespace IKCSU260.Menu
 
         private void CreateCalibrationMenu(MenuNode parent)
         {
+            var mc = FindObjectOfType<MainController.MainController>();
+            if (!mc) return;
+            
             // 1. Тип датчика
             var typeNode = new MenuNode("Тип датчика", "Поверяемый датчик");
             AddActionNode(typeNode, "Электронный ПД", () => calibrationData.testSensorType = "Электронный ПД");
@@ -166,14 +169,30 @@ namespace IKCSU260.Menu
             AddActionNode(signalNode, "0-5 мА", () => calibrationData.outputSignal = "0-5 мА");
             AddActionNode(signalNode, "0-10 В", () => calibrationData.outputSignal = "0-10 В");
             parent.AddChild(signalNode);
-
-            // 5. Остальные пункты
-            parent.AddChild(new MenuNode("Пределы диапазона"));
-            parent.AddChild(new MenuNode("Начать поверку"));
             
-            var resultsNode = new MenuNode("Результаты", "Результаты поверки");
-            resultsNode.onSelect = EnterResultsMode;
+            var rangeNode = new MenuNode("calib_range", "Пределы диапазона");
+            rangeNode.onSelect = () => mc.EnterRangeSetupMode();
+            parent.AddChild(rangeNode);
+            
+            var startNode = new MenuNode("calib_start", "Начать поверку");
+            startNode.onSelect = () => mc.StartCalibration();
+            parent.AddChild(startNode);
+            
+            var resultsNode = new MenuNode("calib_results", "Результаты");
+            resultsNode.onSelect = () => {
+                EnterResultsMode();
+                
+                var controller = FindObjectOfType<MainController.MainController>();
+                if (controller != null)
+                {
+                    controller.RenderMenu();
+                    controller.displayManager.UpdateStatus("1/3");
+                }
+    
+                Debug.Log("Результаты открыты + перерисовка!");
+            };
             parent.AddChild(resultsNode);
+
         }
 
         private void CreateSettingsMenu(MenuNode parent)
@@ -434,7 +453,7 @@ namespace IKCSU260.Menu
             {
                 pt.referenceValueForward = refVal;
                 pt.testValueForward = testVal;
-                pt.forwardError = testVal - refVal;
+                pt.forwardError = Mathf.Abs(testVal - refVal);
                 pt.forwardCompleted = true;
 
                 calibrationData.currentCalibrationStep++;
@@ -447,10 +466,10 @@ namespace IKCSU260.Menu
             {
                 pt.referenceValueBackward = refVal;
                 pt.testValueBackward = testVal;
-                pt.backwardError = testVal - refVal;
+                pt.backwardError = Mathf.Abs(testVal - refVal);
                 
                 pt.variation = Mathf.Abs(pt.testValueForward - pt.testValueBackward) / range * 100f;
-                pt.relativeError = Mathf.Max(Mathf.Abs(pt.forwardError), Mathf.Abs(pt.backwardError)) / range * 100f;
+                pt.relativeError = Mathf.Max(pt.forwardError, pt.backwardError) / range * 100f;
                 
                 pt.backwardCompleted = true;
                 calibrationData.currentCalibrationStep--;
@@ -493,9 +512,12 @@ namespace IKCSU260.Menu
         private void GenerateResultsPages()
         {
             resultPages.Clear();
-            if (calibrationData == null || calibrationData.calibrationPoints.Count == 0)
+            if (calibrationData == null || calibrationData.calibrationPoints == null || 
+                calibrationData.calibrationPoints.Count == 0)
             {
-                resultPages.Add("Нет данных поверки");
+                resultPages.Add("Нет результатов\nповерки");
+                resultPages.Add("                 \n\n\n\n");
+                resultPages.Add("Запустите поверку\nи выполните все\nточки калибровки");
                 return;
             }
 
@@ -519,7 +541,7 @@ namespace IKCSU260.Menu
             {
                 if (p.forwardCompleted)
                 {
-                    float gamma = (p.testValueForward - p.referenceValueForward) / span * 100f;
+                    float gamma = p.forwardError / span * 100f;
                     sb2.AppendLine($"{p.targetPressure,4:F1} {p.referenceValueForward,5:F2} {p.testValueForward,5:F2} {gamma,5:F2}");
                 }
             }
@@ -538,7 +560,7 @@ namespace IKCSU260.Menu
                     var p = calibrationData.calibrationPoints[i];
                     if (p.backwardCompleted)
                     {
-                        float gamma = (p.testValueBackward - p.referenceValueBackward) / span * 100f;
+                        float gamma = p.backwardError / span * 100f;
                         sb3.AppendLine($"{p.targetPressure,4:F1} {p.referenceValueBackward,5:F2} {p.testValueBackward,5:F2} {gamma,5:F2}");
                     }
                 }

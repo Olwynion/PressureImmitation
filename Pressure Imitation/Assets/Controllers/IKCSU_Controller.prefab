@@ -1,0 +1,191 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &6699395040195664202
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7142022254639323170}
+  - component: {fileID: 2096955659118301935}
+  - component: {fileID: 6670976023701120481}
+  - component: {fileID: 3999753711220341882}
+  - component: {fileID: 8553596489706241258}
+  - component: {fileID: 8689732562812336060}
+  - component: {fileID: 1343889101178919446}
+  - component: {fileID: 6081455917035588040}
+  m_Layer: 0
+  m_Name: IKCSU_Controller
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7142022254639323170
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6699395040195664202}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 244.03357, y: 397.90015, z: -545.3707}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2096955659118301935
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6699395040195664202}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: adf6b3637ee2b10498b1981470b86adc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  displayText: {fileID: 0}
+  statusLine: {fileID: 0}
+  batteryIndicator: {fileID: 0}
+  timeDisplay: {fileID: 0}
+  indicatorText: {fileID: 0}
+  textColor: {r: 0, g: 0, b: 1, a: 1}
+  menuFontSize: 16
+  measurementValueFontSize: 32
+  currentAlpha: 1
+--- !u!114 &6670976023701120481
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6699395040195664202}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 91df2fb4726b23c45acdda650bfc0b3b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  powerButton: {fileID: 0}
+  backlightButton: {fileID: 0}
+  archiveButton: {fileID: 0}
+  specialButton: {fileID: 0}
+  nextStepButton: {fileID: 0}
+  fastButton: {fileID: 0}
+  enterButton: {fileID: 0}
+  escapeButton: {fileID: 0}
+  shiftButton: {fileID: 0}
+  upButton: {fileID: 0}
+  downButton: {fileID: 0}
+  numericButtons:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  minusButton: {fileID: 0}
+  beepSound: {fileID: 0}
+--- !u!114 &3999753711220341882
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6699395040195664202}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bb03360e9d742734b8fa182951bedc08, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  defaultAccuracyClass: 0.5
+  emulationData:
+    sensorType: Pt100
+    pt100Type: IEC385
+    emulatedValue: 0
+    unit: "\xB0C"
+--- !u!114 &8553596489706241258
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6699395040195664202}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ccf26cb886449f94c878169b89cb7d2f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  pressureUnits:
+  - "\u041C\u041F\u0430"
+  - "\u043A\u0433\u0441/\u0441\u043C\xB2"
+  - bar
+  - psi
+  menuSystem: {fileID: 3999753711220341882}
+--- !u!114 &8689732562812336060
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6699395040195664202}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1b57ca0bec6c21d47a1ed571abb9328e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  pressureController: {fileID: 0}
+  pressureMeasurement: {fileID: 8553596489706241258}
+  testSensorEmulator: {fileID: 6081455917035588040}
+  updateInterval: 0.1
+--- !u!114 &1343889101178919446
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6699395040195664202}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6a093c10989285e4b9004ad4ccaf2064, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  displayManager: {fileID: 2096955659118301935}
+  menuSystem: {fileID: 3999753711220341882}
+  inputHandler: {fileID: 6670976023701120481}
+  pressureMeasurement: {fileID: 8553596489706241258}
+  pressureBridge: {fileID: 8689732562812336060}
+  testSensorEmulator: {fileID: 6081455917035588040}
+  emulationData:
+    sensorType: Pt100
+    pt100Type: IEC385
+    emulatedValue: 0
+    unit: "\xB0C"
+--- !u!114 &6081455917035588040
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6699395040195664202}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d36968c3efe266146be19e24b3bc373a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  accuracy: 0.5
+  hysteresis: 0.1
+  noiseLevel: 0.01
+  gainError: 1
+  offsetError: 0.05
+  baseErrorPercent: 0.5
+  hysteresisPercent: 0.3

@@ -59,9 +59,13 @@
     <Compile Include="Assets\Scripts\IKCSU260\Display\DisplayManager.cs" />
     <Compile Include="Assets\Image.cs" />
     <Compile Include="Assets\Scripts\Controllers\FirstPersonCameraController.cs" />
+    <Compile Include="Assets\Scripts\3D\InteractionSystem.cs" />
+    <Compile Include="Assets\Scripts\3D\UIDebugger.cs" />
     <Compile Include="Assets\Scripts\IKCSU260\Display\DisplayStringUtils.cs" />
+    <Compile Include="Assets\Scripts\3D\IInteractable.cs" />
     <Compile Include="Assets\Scripts\Controllers\PressureController.cs" />
     <Compile Include="Assets\Scripts\3D\PlayerController.cs" />
+    <Compile Include="Assets\Scripts\3D\IKSU_260.cs" />
     <None Include="Assets\TextMesh Pro\Shaders\TMPro.cginc" />
     <None Include="Assets\TextMesh Pro\Shaders\TMP_SDF-Mobile Overlay.shader" />
     <None Include="Assets\TextMesh Pro\Shaders\TMP_SDF-Mobile-2-Pass.shader" />

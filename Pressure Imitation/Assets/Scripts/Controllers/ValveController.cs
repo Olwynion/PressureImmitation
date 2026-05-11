@@ -1,13 +1,12 @@
 using UnityEngine;
 using TMPro;
 
-public class ValveController : MonoBehaviour
+public class ValveController : MonoBehaviour, IInteractable
 {
     [Header("Valve Settings")]
-    [SerializeField] private float openSpeed = 30f;
-    [SerializeField] private float closeSpeed = 30f;
-    [SerializeField] private KeyCode openKey = KeyCode.LeftArrow;
-    [SerializeField] private KeyCode closeKey = KeyCode.RightArrow;
+    [SerializeField] private float rotationSpeed = 50f;
+    [SerializeField] private KeyCode rotateLeftKey = KeyCode.Q;
+    [SerializeField] private KeyCode rotateRightKey = KeyCode.E;
     
     [Header("Valve Type")]
     [SerializeField] private bool isPipeValve = false;
@@ -19,146 +18,206 @@ public class ValveController : MonoBehaviour
     
     [Header("Current State")]
     [SerializeField] private float valvePosition = 0f;
-    [SerializeField] private bool isActive = false;
-    [SerializeField] private bool isSelected = false;
+    [SerializeField] private float currentRotationAngle = 0f;
 
     [Header("Visual References")]
     [SerializeField] private Transform valveHandle;
     [SerializeField] private TextMeshProUGUI positionText;
-    [SerializeField] private SpriteRenderer valveSprite;
-
-    [Header("Collider Settings")]
-    [SerializeField] private BoxCollider2D valveCollider;
+    [SerializeField] private Renderer valveRenderer;
 
     [Header("Outline Settings")]
     [SerializeField] private Color outlineColor = Color.yellow;
-
+    [SerializeField] private Color activeColor = Color.green;
+    
     private Material originalMaterial;
-    private ValveManager valveManager;
-
+    private bool isInteracting = false;
+    private bool isHovered = false;
+    private bool isSelected = false;
+    private InteractionSystem interactionSystem;
+    
     public float ValvePosition => valvePosition;
     public bool IsPipeValve => isPipeValve;
     public bool IsPumpValve => isPumpValve;
     public float PressureInfluenceMultiplier => pressureInfluenceMultiplier;
-    public bool IsSelected => isSelected;
-    public float ValveEfficiency => valveEfficiency;
-
+    
     private void Start()
     {
-        valveManager = FindObjectOfType<ValveManager>();
-        
-        if (valveCollider == null)
+        if (valveRenderer == null)
         {
-            valveCollider = GetComponent<BoxCollider2D>();
+            valveRenderer = GetComponent<MeshRenderer>();
+            if (valveRenderer == null)
+                valveRenderer = GetComponentInChildren<MeshRenderer>();
         }
         
-        if (valveSprite == null)
-        {
-            valveSprite = GetComponent<SpriteRenderer>();
-        }
+        if (valveRenderer != null)
+            originalMaterial = valveRenderer.material;
         
-        if (valveSprite != null)
+        interactionSystem = FindObjectOfType<InteractionSystem>();
+        
+        // ВАЖНО: UI скрыт по умолчанию
+        if (positionText != null)
+            positionText.gameObject.SetActive(false);
+        
+        UpdateVisuals();
+    }
+    
+    void Update()
+    {
+        if (isInteracting)
         {
-            originalMaterial = valveSprite.material;
+            HandleRotationInput();
         }
         
         UpdateVisuals();
     }
-
-    private void Update()
+    
+    private void HandleRotationInput()
     {
-        if (!isActive || !isSelected) return;
-
-        HandleInput();
-        UpdateVisuals();
-    }
-
-    private void HandleInput()
-    {
-        if (Input.GetKey(openKey))
+        float previousPosition = valvePosition;
+        
+        if (Input.GetKey(rotateLeftKey))
         {
-            valvePosition = Mathf.Clamp(valvePosition - openSpeed * Time.deltaTime, 0f, 100f);
+            valvePosition = Mathf.Clamp(valvePosition - rotationSpeed * Time.deltaTime, 0f, 100f);
         }
-        else if (Input.GetKey(closeKey))
+        else if (Input.GetKey(rotateRightKey))
         {
-            valvePosition = Mathf.Clamp(valvePosition + closeSpeed * Time.deltaTime, 0f, 100f);
+            valvePosition = Mathf.Clamp(valvePosition + rotationSpeed * Time.deltaTime, 0f, 100f);
         }
-    }
-
-    private void OnMouseDown()
-    {
-        if (valveManager != null)
+        
+        if (previousPosition != valvePosition)
         {
-            valveManager.SelectValve(this);
+            Debug.Log($"Вентиль {gameObject.name}: позиция {valvePosition:F1}%");
+        }
+        
+        // Выход по Escape
+        if (Input.GetKeyDown(KeyCode.Escape))
+        {
+            StopInteraction();
         }
     }
-
+    
+    public void Interact(Transform interactor)
+    {
+        Debug.Log($"ValveController Interact вызван, isInteracting={isInteracting}");
+        
+        if (!isInteracting)
+        {
+            EnterInteractionMode();
+        }
+        else
+        {
+            ExitInteractionMode();
+        }
+    }
+    
+    public void StopInteraction()
+    {
+        Debug.Log($"ValveController StopInteraction вызван");
+        if (isInteracting)
+        {
+            ExitInteractionMode();
+        }
+    }
+    
+    private void EnterInteractionMode()
+    {
+        Debug.Log($"Вентиль {gameObject.name}: ВХОД в режим");
+        isInteracting = true;
+        
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+        
+        if (positionText != null)
+            positionText.gameObject.SetActive(true);
+        
+        UpdateVisualFeedback();
+        
+        if (interactionSystem != null)
+            interactionSystem.StartCurrentAction(this);
+    }
+    
+    private void ExitInteractionMode()
+    {
+        Debug.Log($"Вентиль {gameObject.name}: ВЫХОД из режима");
+        isInteracting = false;
+        
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
+        
+        if (positionText != null)
+            positionText.gameObject.SetActive(isHovered || isSelected);
+        
+        UpdateVisualFeedback();
+        
+        if (interactionSystem != null)
+            interactionSystem.EndCurrentAction();
+    }
+    
     public void SetSelected(bool selected)
     {
         isSelected = selected;
-        isActive = selected;
-        
-        UpdateOutline(selected);
-        UpdateVisuals();
+        UpdateVisualFeedback();
     }
-
-    private void UpdateOutline(bool showOutline)
+    
+    public void OnHoverEnter()
     {
-        if (valveSprite != null)
-        {
-            valveSprite.color = showOutline ? outlineColor : Color.white;
-        }
+        if (isInteracting) return;
+        isHovered = true;
+        UpdateVisualFeedback();
+        
+        if (positionText != null && !isInteracting)
+            positionText.gameObject.SetActive(true);
     }
-
+    
+    public void OnHoverExit()
+    {
+        if (isInteracting) return;
+        isHovered = false;
+        UpdateVisualFeedback();
+        
+        if (positionText != null && !isInteracting && !isSelected)
+            positionText.gameObject.SetActive(false);
+    }
+    
+    private void UpdateVisualFeedback()
+    {
+        if (valveRenderer == null) return;
+        
+        if (isInteracting)
+            valveRenderer.material.color = activeColor;
+        else if (isSelected)
+            valveRenderer.material.color = Color.cyan;
+        else if (isHovered)
+            valveRenderer.material.color = outlineColor;
+        else
+            valveRenderer.material = originalMaterial;
+    }
+    
     private void UpdateVisuals()
     {
         if (valveHandle != null)
         {
-            float rotationAngle = Mathf.Lerp(-360f, 0f, valvePosition / 100f);
-            valveHandle.localRotation = Quaternion.Euler(0f, 0f, rotationAngle);
+            float targetAngle = Mathf.Lerp(0f, -360f, valvePosition / 100f);
+            currentRotationAngle = Mathf.Lerp(currentRotationAngle, targetAngle, Time.deltaTime * 10f);
+            valveHandle.localRotation = Quaternion.Euler(currentRotationAngle, 0f, 0f);
         }
-
+        
         if (positionText != null)
         {
-            positionText.text = valvePosition.ToString("F0");
+            positionText.text = Mathf.RoundToInt(valvePosition).ToString();
         }
     }
-
-    public bool IsFullyClosed()
+    
+    public string GetInteractionPrompt()
     {
-        return valvePosition >= 99.9f;
-    }
-
-    public bool IsFullyOpen()
-    {
-        return valvePosition <= 0.1f;
-    }
-
-    public float GetOpennessDegree()
-    {
-        return (100f - valvePosition) / 100f;
-    }
-
-    public float GetPressureInfluence()
-    {
-        return isPipeValve ? pressureInfluenceMultiplier : 1f;
-    }
-
-    public float GetPumpEfficiency()
-    {
-        if (!isPumpValve) return 1f;
-        return GetOpennessDegree();
-    }
-
-    public float GetCurrentEfficiency()
-    {
-        float openness = GetOpennessDegree();
-        return valveEfficiency * openness;
+        return $"использовать вентиль (E) - позиция {Mathf.RoundToInt(valvePosition)}%";
     }
     
-    public float GetClosureDegree()
-    {
-        // Возвращает 1 когда полностью закрыт, 0 когда полностью открыт
-        return valvePosition / 100f;
-    }
+    public float GetClosureDegree() => valvePosition / 100f;
+    public bool IsFullyClosed() => valvePosition >= 99.9f;
+    public bool IsFullyOpen() => valvePosition <= 0.1f;
+    public float GetOpennessDegree() => (100f - valvePosition) / 100f;
+    public float GetPressureInfluence() => isPipeValve ? pressureInfluenceMultiplier : 1f;
+    public float GetPumpEfficiency() => !isPumpValve ? 1f : GetOpennessDegree();
+    public float GetCurrentEfficiency() => valveEfficiency * GetOpennessDegree();
 }

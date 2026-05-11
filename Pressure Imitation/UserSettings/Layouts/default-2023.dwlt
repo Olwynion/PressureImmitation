@@ -399,7 +399,7 @@ MonoBehaviour:
   m_Pos:
     serializedVersion: 2
     x: 0
-    y: 73
+    y: 19
     width: 266
     height: 587
   m_SerializedDataModeController:
@@ -416,7 +416,7 @@ MonoBehaviour:
   m_SceneHierarchy:
     m_TreeViewState:
       scrollPos: {x: 0, y: 0}
-      m_SelectedIDs: b0b70000
+      m_SelectedIDs: 
       m_LastClickedID: 0
       m_ExpandedIDs: a0ebfeff4afbfeff1efdfeff9efffeff0637ffff40f2ffff42f8fffff0faffff
       m_RenameOverlay:
@@ -464,8 +464,8 @@ MonoBehaviour:
     m_TextWithWhitespace: "Scene\u200B"
   m_Pos:
     serializedVersion: 2
-    x: 267
-    y: 73
+    x: 268
+    y: 19
     width: 1104
     height: 587
   m_SerializedDataModeController:
@@ -946,11 +946,11 @@ MonoBehaviour:
   m_Rotation:
     m_Target: {x: 0.108193114, y: 0.82119817, z: -0.16603473, w: 0.5350902}
     speed: 2
-    m_Value: {x: 0.10794604, y: 0.8220158, z: -0.16620006, w: 0.5338682}
+    m_Value: {x: 0.10819311, y: 0.8211981, z: -0.16603473, w: 0.5350902}
   m_Size:
     m_Target: 260.91736
     speed: 2
-    m_Value: 273.21188
+    m_Value: 260.91736
   m_Ortho:
     m_Target: 0
     speed: 2
@@ -1039,7 +1039,7 @@ MonoBehaviour:
   m_Pos:
     serializedVersion: 2
     x: 0
-    y: 681
+    y: 627
     width: 1372
     height: 310
   m_SerializedDataModeController:
@@ -1085,7 +1085,7 @@ MonoBehaviour:
     scrollPos: {x: 0, y: 79}
     m_SelectedIDs: e07e0000
     m_LastClickedID: 32480
-    m_ExpandedIDs: 000000008e7e000000ca9a3bffffff7f
+    m_ExpandedIDs: 000000000c840000
     m_RenameOverlay:
       m_UserAcceptedRename: 0
       m_Name: 
@@ -1114,7 +1114,7 @@ MonoBehaviour:
     scrollPos: {x: 0, y: 0}
     m_SelectedIDs: 
     m_LastClickedID: 0
-    m_ExpandedIDs: 000000008e7e0000927e0000ec7e000000ca9a3bffffff7f
+    m_ExpandedIDs: 000000000c840000
     m_RenameOverlay:
       m_UserAcceptedRename: 0
       m_Name: 
@@ -1229,8 +1229,8 @@ MonoBehaviour:
     m_TextWithWhitespace: "Inspector\u200B"
   m_Pos:
     serializedVersion: 2
-    x: 1373
-    y: 73
+    x: 1374
+    y: 19
     width: 546
     height: 918
   m_SerializedDataModeController:

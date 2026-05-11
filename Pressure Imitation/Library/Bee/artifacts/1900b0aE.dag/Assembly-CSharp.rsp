@@ -386,6 +386,8 @@
 -analyzer:"C:/Program Files/Unity 2023.2.20f1/Editor/Data/Tools/Unity.SourceGenerators/Unity.SourceGenerators.dll"
 -analyzer:"C:/Program Files/Unity 2023.2.20f1/Editor/Data/Tools/Unity.SourceGenerators/Unity.UIToolkit.SourceGenerator.dll"
 "Assets/Image.cs"
+"Assets/Scripts/3D/PlayerController.cs"
+"Assets/Scripts/Controllers/FirstPersonCameraController.cs"
 "Assets/Scripts/Controllers/PressureController.cs"
 "Assets/Scripts/Controllers/ValueManager.cs"
 "Assets/Scripts/Controllers/ValveController.cs"

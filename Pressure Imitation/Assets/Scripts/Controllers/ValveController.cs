@@ -18,7 +18,7 @@ public class ValveController : MonoBehaviour
     [SerializeField] private float valveEfficiency = 0.8f;
     
     [Header("Current State")]
-    [SerializeField] private float valvePosition = 100f;
+    [SerializeField] private float valvePosition = 0f;
     [SerializeField] private bool isActive = false;
     [SerializeField] private bool isSelected = false;
 

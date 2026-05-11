@@ -328,15 +328,18 @@ namespace IKCSU260.MainController
             var pt = calData.calibrationPoints[stepIndex];
 
             float rawPressure = pressureMeasurement.CurrentPressure;
-            float cleanPressureInTestUnits = pressureMeasurement.ConvertPressure(rawPressure, pressureMeasurement.BaseUnit, calData.testSensorUnit);
+            float cleanPressureInTestUnits = pressureMeasurement.ConvertPressure(
+                rawPressure, pressureMeasurement.BaseUnit, calData.testSensorUnit);
 
             UpdateSimulatedCurrent(calData, cleanPressureInTestUnits, pt);
 
             int precision = menuSystem.GetSettings().precision;
             string fmt = "F" + precision;
 
-            float refPressureDisplay = pressureMeasurement.ConvertPressure(rawPressure, pressureMeasurement.BaseUnit, calData.refSensorUnit);
-            float targetRef = pressureMeasurement.ConvertPressure(pt.targetPressure, calData.testSensorUnit, calData.refSensorUnit);
+            float refPressureDisplay = pressureMeasurement.ConvertPressure(
+                rawPressure, pressureMeasurement.BaseUnit, calData.refSensorUnit);
+            float targetRef = pressureMeasurement.ConvertPressure(
+                pt.targetPressure, calData.testSensorUnit, calData.refSensorUnit);
             
             float pSpan = calData.upperLimit - calData.lowerLimit;
             float k = Mathf.Clamp01((_cachedSimulatedCurrent - 4f) / 16f);
@@ -359,14 +362,18 @@ namespace IKCSU260.MainController
             displayManager.UpdateStatus("Поверка активна");
         }
 
-        private void UpdateSimulatedCurrent(MenuSystem.CalibrationData calData, float cleanPressure, MenuSystem.CalibrationPoint pt)
+        private void UpdateSimulatedCurrent(
+            MenuSystem.CalibrationData calData, 
+            float cleanPressure, 
+            MenuSystem.CalibrationPoint pt)
         {
             _displayUpdateTimer += Time.deltaTime;
             if (_displayUpdateTimer >= DISPLAY_UPDATE_INTERVAL)
             {
                 _displayUpdateTimer = 0f;
                 bool isForward = !pt.forwardCompleted;
-                float dirtyPressure = testSensorEmulator.GetTestSensorReading(cleanPressure, calData.testSensorUnit, isForward);
+                float dirtyPressure = testSensorEmulator.GetTestSensorReading(
+                    cleanPressure, calData.testSensorUnit, isForward);
                 
                 float pSpan = calData.upperLimit - calData.lowerLimit;
                 if (pSpan < 0.0001f) pSpan = 1f;
@@ -425,7 +432,8 @@ namespace IKCSU260.MainController
 
             float rawPressure = pressureMeasurement.CurrentPressure;
             string currentUnit = pressureMeasurement.GetCurrentUnit();
-            float convertedPressure = pressureMeasurement.ConvertPressure(rawPressure, pressureMeasurement.BaseUnit, currentUnit);
+            float convertedPressure = pressureMeasurement.ConvertPressure(
+                rawPressure, pressureMeasurement.BaseUnit, currentUnit);
 
             string pStr = convertedPressure.ToString("F" + menuSystem.GetSettings().precision);
 

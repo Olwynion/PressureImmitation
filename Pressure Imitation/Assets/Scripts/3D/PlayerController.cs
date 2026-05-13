@@ -107,6 +107,7 @@ public class PlayerController : MonoBehaviour
     
     void OnGUI()
     {
+        // Рисуем прицел только если курсор заблокирован (игровой режим)
         if (!isCursorLocked) return;
         
         InteractionSystem interactionSystem = FindObjectOfType<InteractionSystem>();
@@ -132,15 +133,34 @@ public class PlayerController : MonoBehaviour
     
     void Update()
     {
-        InteractionSystem interactionSystem = FindObjectOfType<InteractionSystem>();
-    
-        // Блокируем движение только если активен объект, который БЛОКИРУЕТ (вентиль/помпа)
-        if (interactionSystem != null && interactionSystem.IsMovementBlocked())
+        // Обработка переключения курсора - в САМОМ НАЧАЛЕ Update
+        if (Input.GetKeyDown(toggleCursorKey))
         {
-            return; // Движение заблокировано
+            Debug.Log($"[PlayerController] Нажата клавиша {toggleCursorKey}, текущее состояние isCursorLocked={isCursorLocked}");
+            ToggleCursor();
         }
-    
-        // Обычное движение
+        
+        // Проверяем блокировку движения
+        InteractionSystem interactionSystem = FindObjectOfType<InteractionSystem>();
+        bool isMovementBlocked = interactionSystem != null && interactionSystem.IsMovementBlocked();
+        
+        if (isMovementBlocked)
+        {
+            // Движение заблокировано, но курсор всё ещё может быть разблокирован
+            return;
+        }
+        
+        // Если курсор разблокирован - движение есть, но камера не вращается
+        if (!isCursorLocked)
+        {
+            HandleInput();
+            HandleMovement();
+            HandleGravity();
+            ApplyMovement();
+            return;
+        }
+        
+        // Нормальный режим с заблокированным курсором
         HandleInput();
         HandleMouseLook();
         HandleMovement();
@@ -153,12 +173,12 @@ public class PlayerController : MonoBehaviour
         if (isCursorLocked)
         {
             UnlockCursor();
-            Debug.Log("Курсор разблокирован (режим UI)");
+            Debug.Log("[PlayerController] Курсор разблокирован (режим UI)");
         }
         else
         {
             LockCursor();
-            Debug.Log("Курсор заблокирован (игровой режим)");
+            Debug.Log("[PlayerController] Курсор заблокирован (игровой режим)");
         }
     }
     
@@ -167,6 +187,7 @@ public class PlayerController : MonoBehaviour
         isCursorLocked = true;
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
+        Debug.Log("[PlayerController] LockCursor: lockState=Locked, visible=false");
     }
     
     private void UnlockCursor()
@@ -174,6 +195,7 @@ public class PlayerController : MonoBehaviour
         isCursorLocked = false;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
+        Debug.Log("[PlayerController] UnlockCursor: lockState=None, visible=true");
     }
     
     public bool IsCursorLocked()
@@ -203,7 +225,9 @@ public class PlayerController : MonoBehaviour
         xRotation = Mathf.Clamp(xRotation, -maxLookAngle, maxLookAngle);
         
         if (playerCam != null)
+        {
             playerCam.transform.localRotation = Quaternion.Euler(xRotation, 0f, 0f);
+        }
     }
     
     private void HandleMovement()

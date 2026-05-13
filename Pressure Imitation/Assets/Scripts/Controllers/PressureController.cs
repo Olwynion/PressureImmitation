@@ -9,7 +9,7 @@ public class PressureController : MonoBehaviour
     [SerializeField] private TextMeshProUGUI numberText;
 
     [Header("Pressure Data Bridge Connection")]
-    [SerializeField] private PressureDataBridge pressureBridge; // ЗАМЕНА: был ikcsuController
+    [SerializeField] private PressureDataBridge pressureBridge;
     
     [Header("Random Range Settings")]
     [SerializeField] private float minIncrease = 1f;
@@ -19,12 +19,13 @@ public class PressureController : MonoBehaviour
     [SerializeField] private float animationDuration = 0.5f;
 
     [Header("Valve References")]
-    [SerializeField] private ValveController valve1;
-    [SerializeField] private ValveController valve2;
+    [SerializeField] private ValveController pumpValve;
+    [SerializeField] private ValveController pipeValve;
 
     [Header("Physical Settings")]
     [SerializeField] private float pipeDiameter = 20f;
     [SerializeField] private float maxFlowRate = 10f;
+    [SerializeField] private float baseLeakRate = 5f;
 
     [Header("Pump Settings")]
     [SerializeField] private float optimalPumpTime = 2f;
@@ -45,10 +46,8 @@ public class PressureController : MonoBehaviour
     private float targetNumber = 0f;
     private bool isAnimating = false;
     private bool isOnCooldown = false;
-    private float accumulatedPressure = 0f;
     private float lastPumpTime = 0f;
 
-    // Свойство для получения текущего давления
     public float CurrentPressure 
     { 
         get { return currentNumber; } 
@@ -66,7 +65,6 @@ public class PressureController : MonoBehaviour
         UpdateText();
         lastPumpTime = Time.time;
         
-        // Инициализация связи с мостом давления
         InitializePressureBridgeConnection();
     }
 
@@ -75,15 +73,8 @@ public class PressureController : MonoBehaviour
         if (pressureBridge == null)
         {
             pressureBridge = FindObjectOfType<PressureDataBridge>();
-            
-            if (pressureBridge == null)
+            if (pressureBridge != null)
             {
-                Debug.LogWarning("PressureDataBridge не найден! Измерения не будут передаваться в ИКСУ.");
-            }
-            else
-            {
-                Debug.Log("PressureDataBridge найден, связь установлена");
-                // Передаем себя в PressureDataBridge
                 pressureBridge.SetPressureController(this);
             }
         }
@@ -99,87 +90,53 @@ public class PressureController : MonoBehaviour
             isAnimating = false;
             UpdateText();
         }
+        
+        if (pressureBridge != null)
+        {
+            pressureBridge.UpdatePressure();
+        }
     }
 
     private void HandlePressureFlow()
     {
-        if (valve1 == null || valve2 == null) return;
-
-        float pumpValveEfficiency = CalculatePumpValveEfficiency();
-
-        if (accumulatedPressure > 0.01f)
-        {
-            float pressureToTransfer = accumulatedPressure * pumpValveEfficiency * Time.deltaTime * 5f;
-            pressureToTransfer = Mathf.Min(pressureToTransfer, accumulatedPressure);
-            
-            accumulatedPressure -= pressureToTransfer;
-            targetNumber = Mathf.Clamp(targetNumber + pressureToTransfer, minValue, maxValue);
-            currentNumber = targetNumber;
-            UpdateText();
-        }
-
         float pipeLeakage = CalculatePipeLeakage();
-        if (pipeLeakage > 0.01f && currentNumber > 0.01f)
+        if (pipeLeakage > 0.01f && currentNumber > minValue)
         {
             float pressureLoss = pipeLeakage * Time.deltaTime;
-            currentNumber = Mathf.Clamp(currentNumber - pressureLoss, minValue, maxValue);
+            currentNumber = Mathf.Max(minValue, currentNumber - pressureLoss);
             targetNumber = currentNumber;
             UpdateText();
         }
-    }
-
-    private float CalculatePumpValveEfficiency()
-    {
-        float efficiency = 1f;
-
-        if (valve1 != null && valve1.IsPumpValve)
-        {
-            efficiency *= valve1.GetClosureDegree();
-        }
-
-        if (valve2 != null && valve2.IsPumpValve)
-        {
-            efficiency *= valve2.GetClosureDegree();
-        }
-
-        return efficiency;
     }
 
     private float CalculatePipeLeakage()
     {
         float totalLeakage = 0f;
 
-        if (valve1 != null && valve1.IsPipeValve && !valve1.IsFullyClosed())
+        if (pipeValve != null && pipeValve.IsPipeValve)
         {
-            float effectiveArea = CalculateEffectiveArea(valve1);
-            totalLeakage += CalculateFlowRate(effectiveArea) * 0.5f;
-        }
-
-        if (valve2 != null && valve2.IsPipeValve && !valve2.IsFullyClosed())
-        {
-            float effectiveArea = CalculateEffectiveArea(valve2);
-            totalLeakage += CalculateFlowRate(effectiveArea) * 0.5f;
+            // Чем больше ОТКРЫТ клапан, тем больше утечка
+            float openness = pipeValve.GetOpennessDegree();
+            totalLeakage = openness * baseLeakRate;
         }
 
         return totalLeakage;
     }
 
-    private float CalculateEffectiveArea(ValveController valve)
+    private float CalculatePumpValveEfficiency()
     {
-        if (valve == null || valve.IsFullyClosed()) return 0f;
+        float efficiency = 1f;
 
-        float openness = valve.GetOpennessDegree();
-        float effectiveArea = Mathf.Pow(openness, 2f);
-        effectiveArea *= valve.GetPressureInfluence();
+        if (pumpValve != null && pumpValve.IsPumpValve)
+        {
+            // Чем больше ЗАКРЫТ клапан, тем лучше качает
+            // Полностью закрыт (1) = 100% эффективности
+            // Полностью открыт (0) = 0% эффективности
+            float closure = pumpValve.GetClosureDegree();
+            efficiency = closure;
+        }
 
-        return effectiveArea;
-    }
-
-    private float CalculateFlowRate(float effectiveArea)
-    {
-        float baseFlow = effectiveArea * maxFlowRate;
-        float diameterFactor = pipeDiameter / 20f;
-        return baseFlow * diameterFactor;
+        return Mathf.Clamp(efficiency, 0.05f, 1f);
     }
 
     public void IncreasePressureOnce()
@@ -194,8 +151,6 @@ public class PressureController : MonoBehaviour
         
         currentNumber = Mathf.Clamp(currentNumber + actualIncrease, minValue, maxValue);
         targetNumber = currentNumber;
-        
-        Debug.Log($"Сгенерировано давление: {actualIncrease:F2} (База: {baseRandomIncrease:F2}, Эфф. времени: {timeEfficiency:P0}, Эфф. клапанов: {pumpValveEfficiency:P0})");
         
         UpdateText();
         
@@ -243,31 +198,23 @@ public class PressureController : MonoBehaviour
     {
         currentNumber = 0f;
         targetNumber = 0f;
-        accumulatedPressure = 0f;
         lastPumpTime = Time.time;
         UpdateText();
     }
     
-    // Метод для плавного изменения давления (например, от системы поверки)
     public void SetTargetPressure(float targetPressure)
     {
         targetNumber = Mathf.Clamp(targetPressure, minValue, maxValue);
         isAnimating = true;
-        
-        Debug.Log($"Установлено целевое давление: {targetPressure:F1}");
     }
     
-    // Метод для прямого задания давления (без анимации)
     public void SetPressureDirectly(float pressure)
     {
         currentNumber = Mathf.Clamp(pressure, minValue, maxValue);
         targetNumber = currentNumber;
         UpdateText();
-        
-        Debug.Log($"Давление установлено напрямую: {pressure:F1}");
     }
     
-    // Метод для получения давления в МПа
     public float GetPressureInMPa()
     {
         if (useMPa)
@@ -280,41 +227,35 @@ public class PressureController : MonoBehaviour
         }
     }
     
-    // Метод для получения давления в кгс/см²
     public float GetPressureInKgfPerCm2()
     {
         float pressureInMPa = GetPressureInMPa();
         return pressureInMPa * 10.1972f;
     }
     
-    // Метод для ручного выпуска давления
+    public float GetCurrentPressure()
+    {
+        return currentNumber;
+    }
+    
     public void ReleasePressure(float amount = 0.1f)
     {
         currentNumber = Mathf.Max(minValue, currentNumber - amount);
         targetNumber = currentNumber;
         UpdateText();
-        
-        Debug.Log($"Давление снижено на {amount:F1}, текущее: {currentNumber:F1}");
     }
     
-    // Метод для проверки связи с PressureDataBridge
     public bool IsConnectedToPressureBridge()
     {
         return pressureBridge != null;
     }
     
-    // Метод для принудительного поиска PressureDataBridge
     public void FindPressureBridge()
     {
         pressureBridge = FindObjectOfType<PressureDataBridge>();
         if (pressureBridge != null)
         {
-            Debug.Log("PressureDataBridge найден и подключен");
             pressureBridge.SetPressureController(this);
-        }
-        else
-        {
-            Debug.LogError("PressureDataBridge не найден на сцене!");
         }
     }
 }

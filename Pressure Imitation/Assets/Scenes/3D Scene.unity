@@ -9845,6 +9845,7 @@ GameObject:
   - component: {fileID: 8452323933677931736}
   - component: {fileID: 7702428614306314866}
   - component: {fileID: 6463721377640160144}
+  - component: {fileID: 8452323933677931737}
   m_Layer: 0
   m_Name: Cylinder.033
   m_TagString: Untagged
@@ -24197,10 +24198,11 @@ MonoBehaviour:
   minIncrease: 0.01
   maxIncrease: 0.5
   animationDuration: 0.5
-  valve1: {fileID: 7319599261626361687}
-  valve2: {fileID: 0}
+  pumpValve: {fileID: 8452323933677931737}
+  pipeValve: {fileID: 7319599261626361687}
   pipeDiameter: 20
   maxFlowRate: 10
+  baseLeakRate: 5
   optimalPumpTime: 2
   minEfficiency: 0.1
   clickCooldown: 0.1
@@ -26833,6 +26835,37 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1542106320}
   m_LocalEulerAnglesHint: {x: -3.318, y: 204.241, z: -5.241}
+--- !u!114 &8452323933677931737
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2148856588494666000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8e2b1d8259b669742b501b50440f3da0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  rotationSpeed: 50
+  rotateLeftKey: 113
+  rotateRightKey: 101
+  interactionKey: 101
+  interactionPrompt: "\u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u044C
+    \u0432\u0435\u043D\u0442\u0438\u043B\u044C"
+  blocksOtherInteraction: 0
+  isPipeValve: 0
+  isPumpValve: 1
+  pressureInfluenceMultiplier: 2
+  valveEfficiency: 0.8
+  valvePosition: 100
+  currentRotationAngle: 0
+  valveHandle: {fileID: 0}
+  positionText: {fileID: 0}
+  valveRenderer: {fileID: 0}
+  outlineColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
+  activeColor: {r: 0, g: 1, b: 0, a: 1}
+  selectedColor: {r: 0, g: 1, b: 1, a: 1}
 --- !u!23 &8457383533388009461
 MeshRenderer:
   m_ObjectHideFlags: 0

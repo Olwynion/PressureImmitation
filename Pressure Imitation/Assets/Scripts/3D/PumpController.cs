@@ -8,8 +8,13 @@ public class PumpController : MonoBehaviour, IInteractable
     [SerializeField] private float pumpSpeed = 1f;
     [SerializeField] private KeyCode pumpKey = KeyCode.Space;
     
+    [Header("Interaction Settings")]
+    [SerializeField] private KeyCode interactionKey = KeyCode.E;
+    [SerializeField] private string interactionPrompt = "использовать помпу";
+    [SerializeField] private bool blocksOtherInteraction = false;
+    
     [Header("Required References")]
-    [SerializeField] private PressureController pressureController; // Ссылка на ваш PressureController
+    [SerializeField] private PressureController pressureController;
     
     [Header("Legs Settings")]
     [SerializeField] private Transform[] pumpLegs;
@@ -42,6 +47,7 @@ public class PumpController : MonoBehaviour, IInteractable
     private Coroutine pumpCoroutine;
     
     public bool IsInteracting => isInteracting;
+    public bool IsActive => isInteracting;
     
     private void Start()
     {
@@ -53,7 +59,6 @@ public class PumpController : MonoBehaviour, IInteractable
         
         interactionSystem = FindObjectOfType<InteractionSystem>();
         
-        // Автоматический поиск PressureController
         if (pressureController == null)
         {
             pressureController = FindObjectOfType<PressureController>();
@@ -64,7 +69,6 @@ public class PumpController : MonoBehaviour, IInteractable
         if (audioSource == null)
             audioSource = gameObject.AddComponent<AudioSource>();
         
-        // Сохраняем исходные позиции ножек
         if (pumpLegs != null && pumpLegs.Length > 0)
         {
             originalLegPositions = new Vector3[pumpLegs.Length];
@@ -98,7 +102,7 @@ public class PumpController : MonoBehaviour, IInteractable
         {
             Ray ray = Camera.main.ScreenPointToRay(Input.mousePosition);
             RaycastHit hit;
-            
+                
             if (Physics.Raycast(ray, out hit, 10f))
             {
                 for (int i = 0; i < pumpLegs.Length; i++)
@@ -115,7 +119,6 @@ public class PumpController : MonoBehaviour, IInteractable
     
     private void HandlePumpInput()
     {
-        // ГЛАВНОЕ: при нажатии Space вызываем IncreasePressureOnce
         if (Input.GetKeyDown(pumpKey))
         {
             Debug.Log($"Нажата клавиша {pumpKey} для качания");
@@ -143,11 +146,8 @@ public class PumpController : MonoBehaviour, IInteractable
     private IEnumerator PumpLeg(int legIndex)
     {
         isPumping = true;
-        
-        // Визуальный фидбек
         UpdateVisualFeedback(true);
         
-        // Анимация ножки (если есть)
         if (pumpLegs != null && pumpLegs.Length > 0 && pumpLegs[legIndex] != null && originalLegPositions != null)
         {
             Transform leg = pumpLegs[legIndex];
@@ -163,10 +163,8 @@ public class PumpController : MonoBehaviour, IInteractable
                 yield return null;
             }
             
-            // ВЫЗЫВАЕМ УВЕЛИЧЕНИЕ ДАВЛЕНИЯ
             IncreasePressure();
             
-            // Звук
             if (pumpSound != null)
                 audioSource.PlayOneShot(pumpSound, pumpSoundVolume);
             
@@ -183,7 +181,6 @@ public class PumpController : MonoBehaviour, IInteractable
         }
         else
         {
-            // Если нет ножек, просто качаем
             IncreasePressure();
             if (pumpSound != null)
                 audioSource.PlayOneShot(pumpSound, pumpSoundVolume);
@@ -195,7 +192,6 @@ public class PumpController : MonoBehaviour, IInteractable
         pumpCoroutine = null;
     }
     
-    // ГЛАВНЫЙ МЕТОД - вызывает вашу существующую логику из PressureController
     private void IncreasePressure()
     {
         Debug.Log("=== IncreasePressure CALLED ===");
@@ -206,10 +202,7 @@ public class PumpController : MonoBehaviour, IInteractable
             return;
         }
         
-        // ВЫЗЫВАЕМ ВАШУ СУЩЕСТВУЮЩУЮ ЛОГИКУ
-        // Она учитывает все параметры: эффективность насоса, время, клапаны и т.д.
         pressureController.IncreasePressureOnce();
-        
         Debug.Log("PressureController.IncreasePressureOnce() вызван");
     }
     
@@ -256,7 +249,6 @@ public class PumpController : MonoBehaviour, IInteractable
             pumpRenderer.material = originalMaterial;
     }
     
-    // IInteractable implementation
     public void Interact(Transform interactor)
     {
         Debug.Log($"Pump Interact вызван, isInteracting={isInteracting}");
@@ -277,6 +269,16 @@ public class PumpController : MonoBehaviour, IInteractable
             ExitInteractionMode();
     }
     
+    public KeyCode GetInteractionKey()
+    {
+        return interactionKey;
+    }
+    
+    public bool BlocksOtherInteraction()
+    {
+        return blocksOtherInteraction;
+    }
+    
     private void EnterInteractionMode()
     {
         Debug.Log($"Помпа {gameObject.name}: ВХОД в режим");
@@ -293,7 +295,7 @@ public class PumpController : MonoBehaviour, IInteractable
         if (interactionSystem != null)
             interactionSystem.StartCurrentAction(this);
         
-        Debug.Log($"<color=green>Режим помпы: нажмите {pumpKey} для качания давления</color>");
+        Debug.Log($"Режим помпы: нажмите {pumpKey} для качания");
     }
     
     private void ExitInteractionMode()
@@ -370,6 +372,6 @@ public class PumpController : MonoBehaviour, IInteractable
     
     public string GetInteractionPrompt()
     {
-        return $"использовать помпу (E) - качает давление";
+        return $"{interactionPrompt} ({interactionKey}) - качает давление";
     }
 }

@@ -18,6 +18,15 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private LayerMask groundMask = -1;
     [SerializeField] private float groundCheckDistance = 0.2f;
     
+    [Header("Crosshair Settings")]
+    [SerializeField] private Sprite crosshairSprite;
+    [SerializeField] private float crosshairSize = 24f;
+    [SerializeField] private Color crosshairColor = Color.white;
+    
+    [Header("Cursor Settings")]
+    [SerializeField] private KeyCode toggleCursorKey = KeyCode.BackQuote;
+    [SerializeField] private bool startWithCursorLocked = true;
+    
     [Header("References")]
     [SerializeField] private Camera playerCam;
     
@@ -32,6 +41,9 @@ public class PlayerController : MonoBehaviour
     private bool isRunning;
     private bool jumpPressed;
     
+    private Texture2D crosshairTexture;
+    private bool isCursorLocked = true;
+    
     void Start()
     {
         controller = GetComponent<CharacterController>();
@@ -43,30 +55,130 @@ public class PlayerController : MonoBehaviour
                 playerCam = GetComponentInChildren<Camera>();
         }
         
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
+        CreateCrosshairTexture();
+        
+        if (startWithCursorLocked)
+            LockCursor();
+        else
+            UnlockCursor();
+    }
+    
+    void CreateCrosshairTexture()
+    {
+        if (crosshairSprite != null)
+        {
+            crosshairTexture = SpriteToTexture(crosshairSprite);
+        }
+        else
+        {
+            crosshairTexture = new Texture2D(32, 32);
+            Color[] colors = new Color[32 * 32];
+            
+            for (int i = 0; i < colors.Length; i++)
+                colors[i] = Color.clear;
+            
+            for (int i = -4; i <= 4; i++)
+            {
+                if (i != 0)
+                {
+                    colors[16 * 32 + (16 + i)] = Color.white;
+                    colors[(16 + i) * 32 + 16] = Color.white;
+                }
+            }
+            
+            crosshairTexture.SetPixels(colors);
+            crosshairTexture.Apply();
+        }
+    }
+    
+    private Texture2D SpriteToTexture(Sprite sprite)
+    {
+        if (sprite == null) return null;
+        
+        Texture2D originalTexture = sprite.texture;
+        Rect rect = sprite.textureRect;
+        Texture2D newTexture = new Texture2D((int)rect.width, (int)rect.height);
+        Color[] pixels = originalTexture.GetPixels((int)rect.x, (int)rect.y, (int)rect.width, (int)rect.height);
+        newTexture.SetPixels(pixels);
+        newTexture.Apply();
+        
+        return newTexture;
+    }
+    
+    void OnGUI()
+    {
+        if (!isCursorLocked) return;
+        
+        InteractionSystem interactionSystem = FindObjectOfType<InteractionSystem>();
+        if (interactionSystem != null && interactionSystem.IsActionActive()) return;
+        
+        if (crosshairTexture == null) return;
+        
+        float centerX = Screen.width / 2f;
+        float centerY = Screen.height / 2f;
+        
+        Rect crosshairRect = new Rect(
+            centerX - crosshairSize / 2,
+            centerY - crosshairSize / 2,
+            crosshairSize,
+            crosshairSize
+        );
+        
+        Color originalColor = GUI.color;
+        GUI.color = crosshairColor;
+        GUI.DrawTexture(crosshairRect, crosshairTexture);
+        GUI.color = originalColor;
     }
     
     void Update()
     {
-        // ПРОВЕРКА: если действие активно - не обрабатываем управление
         InteractionSystem interactionSystem = FindObjectOfType<InteractionSystem>();
-        if (interactionSystem != null && interactionSystem.IsActionActive())
+    
+        // Блокируем движение только если активен объект, который БЛОКИРУЕТ (вентиль/помпа)
+        if (interactionSystem != null && interactionSystem.IsMovementBlocked())
         {
-            // Если действие активно, но курсор должен быть видимым
-            if (Cursor.lockState != CursorLockMode.None)
-            {
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
-            }
-            return; // Выходим, не обрабатываем движение
+            return; // Движение заблокировано
         }
-        
+    
+        // Обычное движение
         HandleInput();
         HandleMouseLook();
         HandleMovement();
         HandleGravity();
         ApplyMovement();
+    }
+    
+    private void ToggleCursor()
+    {
+        if (isCursorLocked)
+        {
+            UnlockCursor();
+            Debug.Log("Курсор разблокирован (режим UI)");
+        }
+        else
+        {
+            LockCursor();
+            Debug.Log("Курсор заблокирован (игровой режим)");
+        }
+    }
+    
+    private void LockCursor()
+    {
+        isCursorLocked = true;
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
+    }
+    
+    private void UnlockCursor()
+    {
+        isCursorLocked = false;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+    }
+    
+    public bool IsCursorLocked()
+    {
+        return isCursorLocked;
     }
     
     private void HandleInput()
@@ -79,6 +191,8 @@ public class PlayerController : MonoBehaviour
     
     private void HandleMouseLook()
     {
+        if (!isCursorLocked) return;
+        
         float mouseX = Input.GetAxis("Mouse X") * mouseSensitivity;
         float mouseY = Input.GetAxis("Mouse Y") * mouseSensitivity;
         
@@ -89,9 +203,7 @@ public class PlayerController : MonoBehaviour
         xRotation = Mathf.Clamp(xRotation, -maxLookAngle, maxLookAngle);
         
         if (playerCam != null)
-        {
             playerCam.transform.localRotation = Quaternion.Euler(xRotation, 0f, 0f);
-        }
     }
     
     private void HandleMovement()
@@ -111,14 +223,10 @@ public class PlayerController : MonoBehaviour
         isGrounded = Physics.CheckSphere(spherePosition, groundCheckDistance, groundMask);
         
         if (isGrounded && velocity.y < 0)
-        {
             velocity.y = -2f;
-        }
         
         if (isGrounded && jumpPressed)
-        {
             velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
-        }
         
         velocity.y += gravity * Time.deltaTime;
     }

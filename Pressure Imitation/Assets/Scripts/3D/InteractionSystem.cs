@@ -4,7 +4,7 @@ public class InteractionSystem : MonoBehaviour
 {
     [Header("Interaction Settings")]
     [SerializeField] private float interactionRange = 3f;
-    [SerializeField] private KeyCode interactionKey = KeyCode.E;
+    [SerializeField] private KeyCode defaultInteractionKey = KeyCode.E;
     [SerializeField] private LayerMask interactableLayer = -1;
     
     [Header("UI Settings")]
@@ -36,25 +36,83 @@ public class InteractionSystem : MonoBehaviour
         
         if (interactableLayer.value == 0 || interactableLayer.value == 256)
             interactableLayer = ~0;
+        
+        Debug.Log("[InteractionSystem] Система инициализирована");
     }
     
     void Update()
     {
         HandleInteractionRaycast();
         
-        if (Input.GetKeyDown(interactionKey))
+        KeyCode currentKey = defaultInteractionKey;
+        if (currentInteractable != null)
         {
-            Debug.Log($"InteractionSystem: Нажата E, isActionActive={isActionActive}");
+            currentKey = currentInteractable.GetInteractionKey();
+        }
+        
+        if (Input.GetKeyDown(currentKey))
+        {
+            Debug.Log($"[InteractionSystem] Нажата клавиша {currentKey}, isActionActive={isActionActive}, activeInteractable={activeInteractable}");
             
-            if (isActionActive && activeInteractable != null)
+            // Случай 1: Активен ИКСУ (НЕ блокирует)
+            if (isActionActive && activeInteractable is IKSU_260)
             {
-                Debug.Log("InteractionSystem: Вызываем StopInteraction");
-                activeInteractable.StopInteraction();
+                // Если нажата клавиша ДРУГОГО объекта - начинаем взаимодействие с ним, ИКСУ остаётся
+                if (currentInteractable != null && currentInteractable != activeInteractable)
+                {
+                    Debug.Log($"[InteractionSystem] ИКСУ активен, начинаем взаимодействие с {currentInteractable}");
+                    currentInteractable.Interact(playerTransform);
+                    // НЕ завершаем ИКСУ, просто добавляем новое действие
+                    StartCurrentAction(currentInteractable);
+                    return;
+                }
+                
+                // Если нажата клавиша ИКСУ - убираем ИКСУ
+                if (currentInteractable == activeInteractable)
+                {
+                    Debug.Log("[InteractionSystem] Убираем ИКСУ");
+                    activeInteractable.StopInteraction();
+                    EndCurrentAction();
+                }
+                return;
             }
-            else if (currentInteractable != null)
+            
+            // Случай 2: Активен другой объект (вентиль/помпа - БЛОКИРУЕТ)
+            if (isActionActive && activeInteractable != null && activeInteractable.BlocksOtherInteraction())
             {
-                Debug.Log("InteractionSystem: Вызываем Interact");
+                // Если нажата клавиша ИКСУ - закрываем текущий объект, но ИКСУ остаётся
+                if (currentInteractable is IKSU_260)
+                {
+                    Debug.Log("[InteractionSystem] Завершаем текущее действие, ИКСУ остаётся");
+                    activeInteractable.StopInteraction();
+                    EndCurrentAction();
+                    
+                    // Активируем ИКСУ
+                    currentInteractable.Interact(playerTransform);
+                    StartCurrentAction(currentInteractable);
+                    return;
+                }
+                
+                // Если нажата клавиша текущего объекта - завершаем его
+                if (currentInteractable == activeInteractable)
+                {
+                    Debug.Log("[InteractionSystem] Завершаем текущее действие");
+                    activeInteractable.StopInteraction();
+                    EndCurrentAction();
+                }
+                else
+                {
+                    Debug.Log("[InteractionSystem] Активный объект блокирует другие взаимодействия!");
+                }
+                return;
+            }
+            
+            // Случай 3: Нет активного действия - начинаем новое
+            if (currentInteractable != null)
+            {
+                Debug.Log("[InteractionSystem] Начинаем новое взаимодействие");
                 currentInteractable.Interact(playerTransform);
+                StartCurrentAction(currentInteractable);
             }
         }
     }
@@ -64,7 +122,7 @@ public class InteractionSystem : MonoBehaviour
         isActionActive = true;
         activeInteractable = interactable;
         HideInteractionPrompt();
-        Debug.Log($"InteractionSystem: Action active = true");
+        Debug.Log($"[InteractionSystem] START: {interactable}, BlocksOtherInteraction={interactable.BlocksOtherInteraction()}");
     }
     
     public void EndCurrentAction()
@@ -73,14 +131,25 @@ public class InteractionSystem : MonoBehaviour
         activeInteractable = null;
         
         if (currentInteractable != null)
-            ShowInteractionPrompt(currentInteractable.GetInteractionPrompt());
+            ShowInteractionPrompt(currentInteractable.GetInteractionPrompt(), currentInteractable.GetInteractionKey());
         
-        Debug.Log($"InteractionSystem: Action active = false");
+        Debug.Log("[InteractionSystem] END: действие завершено");
     }
     
     public bool IsActionActive()
     {
         return isActionActive;
+    }
+    
+    public IInteractable GetActiveInteractable()
+    {
+        return activeInteractable;
+    }
+    
+    public bool IsMovementBlocked()
+    {
+        // Движение блокируется только если активен объект, который БЛОКИРУЕТ (вентиль/помпа)
+        return isActionActive && activeInteractable != null && activeInteractable.BlocksOtherInteraction();
     }
     
     private void HandleInteractionRaycast()
@@ -96,6 +165,18 @@ public class InteractionSystem : MonoBehaviour
             
             if (interactable != null)
             {
+                // Если активен блокирующий объект и это не тот же объект - не показываем подсказку
+                if (IsMovementBlocked() && interactable != activeInteractable)
+                {
+                    if (currentInteractable != null)
+                    {
+                        currentInteractable.OnHoverExit();
+                        currentInteractable = null;
+                    }
+                    HideInteractionPrompt();
+                    return;
+                }
+                
                 if (currentInteractable != interactable)
                 {
                     if (currentInteractable != null)
@@ -105,7 +186,7 @@ public class InteractionSystem : MonoBehaviour
                     currentInteractable.OnHoverEnter();
                     
                     if (!isActionActive)
-                        ShowInteractionPrompt(currentInteractable.GetInteractionPrompt());
+                        ShowInteractionPrompt(currentInteractable.GetInteractionPrompt(), currentInteractable.GetInteractionKey());
                 }
                 return;
             }
@@ -121,13 +202,13 @@ public class InteractionSystem : MonoBehaviour
         }
     }
     
-    private void ShowInteractionPrompt(string prompt)
+    private void ShowInteractionPrompt(string prompt, KeyCode key)
     {
         if (interactionPromptUI != null)
         {
             interactionPromptUI.SetActive(true);
             if (promptText != null)
-                promptText.text = $"Нажмите {interactionKey} чтобы {prompt}";
+                promptText.text = $"Нажмите {key} чтобы {prompt}";
         }
     }
     

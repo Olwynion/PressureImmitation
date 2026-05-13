@@ -581,6 +581,11 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 4294967295
   groundCheckDistance: 0.2
+  crosshairSprite: {fileID: 0}
+  crosshairSize: 24
+  crosshairColor: {r: 1, g: 1, b: 1, a: 1}
+  toggleCursorKey: 96
+  startWithCursorLocked: 1
   playerCam: {fileID: 1989629804}
 --- !u!114 &298108841
 MonoBehaviour:
@@ -595,7 +600,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   interactionRange: 100
-  interactionKey: 102
+  defaultInteractionKey: 101
   interactableLayer:
     serializedVersion: 2
     m_Bits: 256
@@ -1821,6 +1826,39 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1533114738}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &1542106319
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1542106320}
+  m_Layer: 0
+  m_Name: "\u041A\u0440\u0443\u0442\u0438\u043B\u043A\u0430"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1542106320
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1542106319}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 5765476906109352597}
+  - {fileID: 8452323933677931736}
+  m_Father: {fileID: 2064223703}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1575348910
 GameObject:
   m_ObjectHideFlags: 0
@@ -2691,8 +2729,7 @@ Transform:
   - {fileID: 3588279653663929306}
   - {fileID: 6908895815134819616}
   - {fileID: 5228917413339634326}
-  - {fileID: 5765476906109352597}
-  - {fileID: 8452323933677931736}
+  - {fileID: 1542106320}
   - {fileID: 5889390767042906414}
   - {fileID: 7947203786526948262}
   - {fileID: 5496176135140142545}
@@ -2728,6 +2765,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   pumpSpeed: 1
   pumpKey: 32
+  interactionKey: 102
+  interactionPrompt: "\u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u044C
+    \u043F\u043E\u043C\u043F\u0443"
+  blocksOtherInteraction: 1
   pressureController: {fileID: 7660620037756020528}
   pumpLegs: []
   legPressDistance: 0.1
@@ -5467,6 +5508,8 @@ MonoBehaviour:
   iksuMesh: {fileID: 919132148210059671}
   interactionPrompt: "\u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u044C
     \u0418\u041A\u0421\u0423-260"
+  interactionKey: 101
+  blocksOtherInteraction: 0
 --- !u!65 &919132148210059673
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -19305,10 +19348,10 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: -0.03860786, y: 0.9765539, z: 0.037867926, w: -0.2083699}
   m_LocalPosition: {x: -4.57, y: 4.742, z: -19.703}
-  m_LocalScale: {x: 41.12278, y: 48.8174, z: 69.20606}
+  m_LocalScale: {x: 41.12278, y: 48.817406, z: 69.20606}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 2064223703}
+  m_Father: {fileID: 1542106320}
   m_LocalEulerAnglesHint: {x: -3.318, y: 204.241, z: -5.241}
 --- !u!1 &5767981179821506280
 GameObject:
@@ -23185,6 +23228,10 @@ MonoBehaviour:
   rotationSpeed: 50
   rotateLeftKey: 113
   rotateRightKey: 101
+  interactionKey: 102
+  interactionPrompt: "\u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u044C
+    \u0432\u0435\u043D\u0442\u0438\u043B\u044C"
+  blocksOtherInteraction: 1
   isPipeValve: 1
   isPumpValve: 0
   pressureInfluenceMultiplier: 2
@@ -23196,6 +23243,7 @@ MonoBehaviour:
   valveRenderer: {fileID: 4713338876175247964}
   outlineColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
   activeColor: {r: 0, g: 1, b: 0, a: 1}
+  selectedColor: {r: 0, g: 1, b: 1, a: 1}
 --- !u!65 &7319599261626361688
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -26274,6 +26322,8 @@ MonoBehaviour:
   iksuMesh: {fileID: 6488265321269505419}
   interactionPrompt: "\u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u044C
     \u0418\u041A\u0421\u0423-260"
+  interactionKey: 110
+  blocksOtherInteraction: 1
 --- !u!65 &8240612257780175124
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -26778,10 +26828,10 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: -0.038607836, y: 0.9765539, z: 0.037868023, w: -0.20836987}
   m_LocalPosition: {x: -4.5862517, y: 4.744513, z: -19.739014}
-  m_LocalScale: {x: 94.885994, y: 112.63433, z: 18.042385}
+  m_LocalScale: {x: 94.886, y: 112.63432, z: 18.042385}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 2064223703}
+  m_Father: {fileID: 1542106320}
   m_LocalEulerAnglesHint: {x: -3.318, y: 204.241, z: -5.241}
 --- !u!23 &8457383533388009461
 MeshRenderer:

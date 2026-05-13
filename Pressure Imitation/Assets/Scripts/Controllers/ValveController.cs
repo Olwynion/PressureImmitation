@@ -8,6 +8,11 @@ public class ValveController : MonoBehaviour, IInteractable
     [SerializeField] private KeyCode rotateLeftKey = KeyCode.Q;
     [SerializeField] private KeyCode rotateRightKey = KeyCode.E;
     
+    [Header("Interaction Settings")]
+    [SerializeField] private KeyCode interactionKey = KeyCode.E;
+    [SerializeField] private string interactionPrompt = "использовать вентиль";
+    [SerializeField] private bool blocksOtherInteraction = false;
+    
     [Header("Valve Type")]
     [SerializeField] private bool isPipeValve = false;
     [SerializeField] private bool isPumpValve = false;
@@ -28,20 +33,27 @@ public class ValveController : MonoBehaviour, IInteractable
     [Header("Outline Settings")]
     [SerializeField] private Color outlineColor = Color.yellow;
     [SerializeField] private Color activeColor = Color.green;
+    [SerializeField] private Color selectedColor = Color.cyan;
     
     private Material originalMaterial;
+    private ValveManager valveManager;
+    private InteractionSystem interactionSystem;
     private bool isInteracting = false;
     private bool isHovered = false;
     private bool isSelected = false;
-    private InteractionSystem interactionSystem;
     
     public float ValvePosition => valvePosition;
     public bool IsPipeValve => isPipeValve;
     public bool IsPumpValve => isPumpValve;
     public float PressureInfluenceMultiplier => pressureInfluenceMultiplier;
+    public bool IsSelected => isSelected;
+    public bool IsActive => isInteracting;
     
     private void Start()
     {
+        valveManager = FindObjectOfType<ValveManager>();
+        interactionSystem = FindObjectOfType<InteractionSystem>();
+        
         if (valveRenderer == null)
         {
             valveRenderer = GetComponent<MeshRenderer>();
@@ -52,105 +64,76 @@ public class ValveController : MonoBehaviour, IInteractable
         if (valveRenderer != null)
             originalMaterial = valveRenderer.material;
         
-        interactionSystem = FindObjectOfType<InteractionSystem>();
-        
-        // ВАЖНО: UI скрыт по умолчанию
-        if (positionText != null)
-            positionText.gameObject.SetActive(false);
-        
         UpdateVisuals();
     }
     
     void Update()
     {
         if (isInteracting)
-        {
             HandleRotationInput();
-        }
         
         UpdateVisuals();
     }
     
     private void HandleRotationInput()
     {
-        float previousPosition = valvePosition;
-        
         if (Input.GetKey(rotateLeftKey))
-        {
             valvePosition = Mathf.Clamp(valvePosition - rotationSpeed * Time.deltaTime, 0f, 100f);
-        }
         else if (Input.GetKey(rotateRightKey))
-        {
             valvePosition = Mathf.Clamp(valvePosition + rotationSpeed * Time.deltaTime, 0f, 100f);
-        }
         
-        if (previousPosition != valvePosition)
-        {
-            Debug.Log($"Вентиль {gameObject.name}: позиция {valvePosition:F1}%");
-        }
-        
-        // Выход по Escape
         if (Input.GetKeyDown(KeyCode.Escape))
-        {
             StopInteraction();
-        }
     }
     
     public void Interact(Transform interactor)
     {
-        Debug.Log($"ValveController Interact вызван, isInteracting={isInteracting}");
-        
         if (!isInteracting)
-        {
             EnterInteractionMode();
-        }
         else
-        {
             ExitInteractionMode();
-        }
     }
     
     public void StopInteraction()
     {
-        Debug.Log($"ValveController StopInteraction вызван");
         if (isInteracting)
-        {
             ExitInteractionMode();
-        }
+    }
+    
+    public KeyCode GetInteractionKey()
+    {
+        return interactionKey;
+    }
+    
+    public bool BlocksOtherInteraction()
+    {
+        return blocksOtherInteraction;
     }
     
     private void EnterInteractionMode()
     {
-        Debug.Log($"Вентиль {gameObject.name}: ВХОД в режим");
         isInteracting = true;
-        
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
-        
-        if (positionText != null)
-            positionText.gameObject.SetActive(true);
-        
         UpdateVisualFeedback();
         
         if (interactionSystem != null)
             interactionSystem.StartCurrentAction(this);
+        
+        Debug.Log($"Вентиль {gameObject.name}: вход в режим");
     }
     
     private void ExitInteractionMode()
     {
-        Debug.Log($"Вентиль {gameObject.name}: ВЫХОД из режима");
         isInteracting = false;
-        
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
-        
-        if (positionText != null)
-            positionText.gameObject.SetActive(isHovered || isSelected);
-        
         UpdateVisualFeedback();
         
         if (interactionSystem != null)
             interactionSystem.EndCurrentAction();
+        
+        Debug.Log($"Вентиль {gameObject.name}: выход из режима");
     }
     
     public void SetSelected(bool selected)
@@ -164,9 +147,6 @@ public class ValveController : MonoBehaviour, IInteractable
         if (isInteracting) return;
         isHovered = true;
         UpdateVisualFeedback();
-        
-        if (positionText != null && !isInteracting)
-            positionText.gameObject.SetActive(true);
     }
     
     public void OnHoverExit()
@@ -174,9 +154,6 @@ public class ValveController : MonoBehaviour, IInteractable
         if (isInteracting) return;
         isHovered = false;
         UpdateVisualFeedback();
-        
-        if (positionText != null && !isInteracting && !isSelected)
-            positionText.gameObject.SetActive(false);
     }
     
     private void UpdateVisualFeedback()
@@ -186,7 +163,7 @@ public class ValveController : MonoBehaviour, IInteractable
         if (isInteracting)
             valveRenderer.material.color = activeColor;
         else if (isSelected)
-            valveRenderer.material.color = Color.cyan;
+            valveRenderer.material.color = selectedColor;
         else if (isHovered)
             valveRenderer.material.color = outlineColor;
         else
@@ -198,19 +175,22 @@ public class ValveController : MonoBehaviour, IInteractable
         if (valveHandle != null)
         {
             float targetAngle = Mathf.Lerp(0f, -360f, valvePosition / 100f);
-            currentRotationAngle = Mathf.Lerp(currentRotationAngle, targetAngle, Time.deltaTime * 10f);
+            currentRotationAngle = Mathf.Lerp(currentRotationAngle, targetAngle, Time.deltaTime * 5f);
             valveHandle.localRotation = Quaternion.Euler(currentRotationAngle, 0f, 0f);
         }
         
         if (positionText != null)
         {
             positionText.text = Mathf.RoundToInt(valvePosition).ToString();
+            positionText.gameObject.SetActive(isHovered || isInteracting || isSelected);
         }
     }
     
     public string GetInteractionPrompt()
     {
-        return $"использовать вентиль (E) - позиция {Mathf.RoundToInt(valvePosition)}%";
+        if (isInteracting)
+            return $"Выйти (Esc) | {rotateLeftKey}: открыть, {rotateRightKey}: закрыть";
+        return $"{interactionPrompt} ({interactionKey}) - позиция {Mathf.RoundToInt(valvePosition)}%";
     }
     
     public float GetClosureDegree() => valvePosition / 100f;

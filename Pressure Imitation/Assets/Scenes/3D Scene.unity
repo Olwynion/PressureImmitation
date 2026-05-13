@@ -2660,6 +2660,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 2064223703}
+  - component: {fileID: 2064223705}
+  - component: {fileID: 2064223704}
   m_Layer: 0
   m_Name: "\u041F\u043E\u043C\u043F\u0430"
   m_TagString: Untagged
@@ -2712,6 +2714,54 @@ Transform:
   - {fileID: 3703593619064770147}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2064223704
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2064223702}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2b3fc7addf6a4a07a49417f3f627dccf, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  pumpSpeed: 1
+  pumpKey: 32
+  pressureController: {fileID: 7660620037756020528}
+  pumpLegs: []
+  legPressDistance: 0.1
+  pumpRenderer: {fileID: 0}
+  hoverColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
+  activeColor: {r: 0, g: 1, b: 0, a: 1}
+  pumpingColor: {r: 1, g: 0, b: 0, a: 1}
+  pumpSound: {fileID: 0}
+  pumpSoundVolume: 0.7
+  isInteracting: 0
+  currentLegIndex: 0
+  isPumping: 0
+  positionText: {fileID: 0}
+--- !u!65 &2064223705
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2064223702}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 4.5, y: 0.93, z: 2.48}
+  m_Center: {x: -4.4, y: 4.6, z: -19.32}
 --- !u!1 &2120133164
 GameObject:
   m_ObjectHideFlags: 0
@@ -19254,7 +19304,7 @@ Transform:
   m_GameObject: {fileID: 3645556312300252642}
   serializedVersion: 2
   m_LocalRotation: {x: -0.03860786, y: 0.9765539, z: 0.037867926, w: -0.2083699}
-  m_LocalPosition: {x: -4.525586, y: 4.898898, z: -19.713623}
+  m_LocalPosition: {x: -4.57, y: 4.742, z: -19.703}
   m_LocalScale: {x: 41.12278, y: 48.8174, z: 69.20606}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -26727,7 +26777,7 @@ Transform:
   m_GameObject: {fileID: 2148856588494666000}
   serializedVersion: 2
   m_LocalRotation: {x: -0.038607836, y: 0.9765539, z: 0.037868023, w: -0.20836987}
-  m_LocalPosition: {x: -4.5418377, y: 4.901411, z: -19.749638}
+  m_LocalPosition: {x: -4.5862517, y: 4.744513, z: -19.739014}
   m_LocalScale: {x: 94.885994, y: 112.63433, z: 18.042385}
   m_ConstrainProportionsScale: 0
   m_Children: []

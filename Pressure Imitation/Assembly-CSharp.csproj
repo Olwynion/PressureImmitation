@@ -51,6 +51,7 @@
     <Compile Include="Assets\Scripts\IKCSU260\Input\UIInputExtensions.cs" />
     <Compile Include="Assets\Scripts\IKCSU260\Display\DisplayUIExtensions.cs" />
     <Compile Include="Assets\Scripts\Pressure\PressureMeasurement.cs" />
+    <Compile Include="Assets\Scripts\3D\PumpController.cs" />
     <Compile Include="Assets\Scripts\IKCSU260\MainController\IKCSU260_MainController.cs" />
     <Compile Include="Assets\Scripts\Pressure\PressureDataBridge.cs" />
     <Compile Include="Assets\Scripts\Controllers\ValveController.cs" />

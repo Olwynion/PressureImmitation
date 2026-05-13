@@ -390,6 +390,7 @@
 "Assets/Scripts/3D/IKSU_260.cs"
 "Assets/Scripts/3D/InteractionSystem.cs"
 "Assets/Scripts/3D/PlayerController.cs"
+"Assets/Scripts/3D/PumpController.cs"
 "Assets/Scripts/3D/UIDebugger.cs"
 "Assets/Scripts/Controllers/FirstPersonCameraController.cs"
 "Assets/Scripts/Controllers/PressureController.cs"

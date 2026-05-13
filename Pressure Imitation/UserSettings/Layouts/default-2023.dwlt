@@ -372,8 +372,8 @@ MonoBehaviour:
     m_TextWithWhitespace: "Console\u200B"
   m_Pos:
     serializedVersion: 2
-    x: 1031
-    y: -823
+    x: 0
+    y: 21
     width: 859
     height: 725
   m_SerializedDataModeController:
@@ -513,7 +513,7 @@ MonoBehaviour:
   m_Pos:
     serializedVersion: 2
     x: 0
-    y: 73
+    y: 19
     width: 270
     height: 587
   m_SerializedDataModeController:
@@ -530,8 +530,8 @@ MonoBehaviour:
   m_SceneHierarchy:
     m_TreeViewState:
       scrollPos: {x: 0, y: 0}
-      m_SelectedIDs: 1acd0200
-      m_LastClickedID: 183578
+      m_SelectedIDs: 
+      m_LastClickedID: 0
       m_ExpandedIDs: 7063feff5669feff0880feffa885feffb285feffc085feffc285feffe492feffac96feff74a5feff40aafeffbc27ffffc43dffff4849ffff6868ffff2c6affff366affff446affffc8abffff3ac0fffff0faffffcc7a00005e9d000036aa00003aaa000068aa000030b1000016fa010068fb010016fc0100b04002004c42020072720200d6720200727402007ec502001acd020008ce02006cce0200
       m_RenameOverlay:
         m_UserAcceptedRename: 0
@@ -578,8 +578,8 @@ MonoBehaviour:
     m_TextWithWhitespace: "Scene\u200B"
   m_Pos:
     serializedVersion: 2
-    x: 271
-    y: 73
+    x: 272
+    y: 19
     width: 1104
     height: 587
   m_SerializedDataModeController:
@@ -1060,7 +1060,7 @@ MonoBehaviour:
   m_Rotation:
     m_Target: {x: 0.16708626, y: 0.80593747, z: -0.26931858, w: 0.5000173}
     speed: 2
-    m_Value: {x: 0.16512765, y: 0.8085825, z: -0.26885483, w: 0.49663314}
+    m_Value: {x: 0.16708626, y: 0.80593747, z: -0.26931858, w: 0.5000173}
   m_Size:
     m_Target: 69.17009
     speed: 2
@@ -1199,7 +1199,7 @@ MonoBehaviour:
     scrollPos: {x: 0, y: 178}
     m_SelectedIDs: d6840000
     m_LastClickedID: 34006
-    m_ExpandedIDs: 0000000038840000ac840000309400004a94000000ca9a3b
+    m_ExpandedIDs: 0000000008b30000
     m_RenameOverlay:
       m_UserAcceptedRename: 0
       m_Name: 
@@ -1228,7 +1228,7 @@ MonoBehaviour:
     scrollPos: {x: 0, y: 0}
     m_SelectedIDs: 
     m_LastClickedID: 0
-    m_ExpandedIDs: 0000000038840000ac840000309400004a94000000ca9a3b
+    m_ExpandedIDs: 0000000008b30000
     m_RenameOverlay:
       m_UserAcceptedRename: 0
       m_Name: 
@@ -1308,7 +1308,7 @@ MonoBehaviour:
   m_Pos:
     serializedVersion: 2
     x: 0
-    y: 681
+    y: 627
     width: 1376
     height: 310
   m_SerializedDataModeController:
@@ -1343,8 +1343,8 @@ MonoBehaviour:
     m_TextWithWhitespace: "Inspector\u200B"
   m_Pos:
     serializedVersion: 2
-    x: 1377
-    y: 73
+    x: 1378
+    y: 19
     width: 542
     height: 918
   m_SerializedDataModeController:

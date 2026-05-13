@@ -33,6 +33,15 @@ public class IKSU_260 : MonoBehaviour, IInteractable
         }
     }
     
+    void Update()
+    {
+        // Обработка закрытия ИКСУ по клавише Escape
+        if (isActive && Input.GetKeyDown(closeKey))
+        {
+            DeactivateIKSU();
+        }
+    }
+    
     public void Interact(Transform interactor)
     {
         Debug.Log($"IKSU-260: Interact вызван, isActive={isActive}");
@@ -73,9 +82,14 @@ public class IKSU_260 : MonoBehaviour, IInteractable
         if (interactionSystem != null)
             interactionSystem.StartCurrentAction(this);
         
-        // Разблокируем курсор для работы с UI
-        if (playerController != null && playerController.IsCursorLocked())
+        // Принудительно разблокируем курсор через PlayerController
+        if (playerController != null)
         {
+            playerController.ForceCursorLock(false); // false = разблокирован
+        }
+        else
+        {
+            // Fallback если PlayerController не найден
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
@@ -94,8 +108,13 @@ public class IKSU_260 : MonoBehaviour, IInteractable
         if (iksuMesh != null)
             iksuMesh.SetActive(true);
         
-        // Возвращаем курсор в игровой режим, если он был заблокирован
-        if (playerController != null && playerController.IsCursorLocked())
+        // Возвращаем курсор в игровой режим
+        if (playerController != null)
+        {
+            // Блокируем курсор обратно только если он должен быть заблокирован по умолчанию
+            playerController.ForceCursorLock(true);
+        }
+        else
         {
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;

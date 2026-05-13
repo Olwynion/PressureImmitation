@@ -142,6 +142,7 @@ public class PlayerController : MonoBehaviour
         
         HandleInput();
         
+        // Камера вращается ТОЛЬКО если курсор заблокирован
         if (isCursorLocked)
         {
             HandleMouseLook();
@@ -176,6 +177,19 @@ public class PlayerController : MonoBehaviour
         isCursorLocked = false;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
+    }
+    
+    // Новый метод для принудительной блокировки курсора
+    public void ForceCursorLock(bool locked)
+    {
+        if (locked && !isCursorLocked)
+        {
+            LockCursor();
+        }
+        else if (!locked && isCursorLocked)
+        {
+            UnlockCursor();
+        }
     }
     
     public bool IsCursorLocked()
@@ -220,24 +234,20 @@ public class PlayerController : MonoBehaviour
     
     private void HandleGravityAndJump()
     {
-        // Используем встроенную проверку CharacterController.isGrounded
         bool isGrounded = controller.isGrounded;
         
-        // Сброс возможности прыжка при касании земли
         if (isGrounded && velocity.y < 0)
         {
             velocity.y = -2f;
             canJump = true;
         }
         
-        // Прыжок - только если на земле и можем прыгать
         if (isGrounded && canJump && Input.GetButtonDown("Jump"))
         {
             velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
-            canJump = false; // Запрещаем прыгать до следующего касания земли
+            canJump = false;
         }
         
-        // Применяем гравитацию
         velocity.y += gravity * Time.deltaTime;
     }
     

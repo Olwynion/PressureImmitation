@@ -63,6 +63,7 @@
     <Compile Include="Assets\Scripts\3D\InteractionSystem.cs" />
     <Compile Include="Assets\Scripts\3D\UIDebugger.cs" />
     <Compile Include="Assets\Scripts\IKCSU260\Display\DisplayStringUtils.cs" />
+    <Compile Include="Assets\Scripts\3D\IKSU_UI_Controller.cs" />
     <Compile Include="Assets\Scripts\3D\IInteractable.cs" />
     <Compile Include="Assets\Scripts\Controllers\PressureController.cs" />
     <Compile Include="Assets\Scripts\3D\PlayerController.cs" />

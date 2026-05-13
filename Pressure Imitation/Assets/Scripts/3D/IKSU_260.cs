@@ -7,18 +7,21 @@ public class IKSU_260 : MonoBehaviour, IInteractable
     [SerializeField] private GameObject iksuMesh;
     [SerializeField] private string interactionPrompt = "взять ИКСУ-260";
     [SerializeField] private KeyCode interactionKey = KeyCode.N;
+    [SerializeField] private KeyCode closeKey = KeyCode.Escape;
     
     [Header("Interaction Behavior")]
-    [SerializeField] private bool blocksOtherInteraction = false; // НЕ блокирует
+    [SerializeField] private bool blocksOtherInteraction = false;
     
     private bool isActive = false;
     private InteractionSystem interactionSystem;
+    private PlayerController playerController;
     
     public bool IsActive => isActive;
     
     void Start()
     {
         interactionSystem = FindObjectOfType<InteractionSystem>();
+        playerController = FindObjectOfType<PlayerController>();
         
         if (iksuUI != null)
             iksuUI.SetActive(false);
@@ -37,10 +40,6 @@ public class IKSU_260 : MonoBehaviour, IInteractable
         if (!isActive)
         {
             ActivateIKSU();
-        }
-        else
-        {
-            DeactivateIKSU();
         }
     }
     
@@ -74,7 +73,14 @@ public class IKSU_260 : MonoBehaviour, IInteractable
         if (interactionSystem != null)
             interactionSystem.StartCurrentAction(this);
         
-        Debug.Log($"ИКСУ-260 взят. Блокировка других: {(blocksOtherInteraction ? "ВКЛ" : "ВЫКЛ")}");
+        // Разблокируем курсор для работы с UI
+        if (playerController != null && playerController.IsCursorLocked())
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+        
+        Debug.Log($"ИКСУ-260 взят. Для закрытия нажмите {closeKey}");
     }
     
     private void DeactivateIKSU()
@@ -87,6 +93,13 @@ public class IKSU_260 : MonoBehaviour, IInteractable
         
         if (iksuMesh != null)
             iksuMesh.SetActive(true);
+        
+        // Возвращаем курсор в игровой режим, если он был заблокирован
+        if (playerController != null && playerController.IsCursorLocked())
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
         
         if (interactionSystem != null && interactionSystem.IsActionActive())
         {
@@ -102,15 +115,7 @@ public class IKSU_260 : MonoBehaviour, IInteractable
     public string GetInteractionPrompt()
     {
         if (isActive)
-            return $"убрать ИКСУ-260 ({interactionKey})";
+            return $"убрать ИКСУ-260 ({closeKey})";
         return $"{interactionPrompt} ({interactionKey})";
-    }
-    
-    void Update()
-    {
-        if (isActive && Input.GetKeyDown(KeyCode.Escape))
-        {
-            DeactivateIKSU();
-        }
     }
 }

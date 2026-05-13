@@ -577,10 +577,6 @@ MonoBehaviour:
   mouseSensitivity: 2
   maxLookAngle: 80
   invertY: 0
-  groundMask:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  groundCheckDistance: 0.2
   crosshairSprite: {fileID: 0}
   crosshairSize: 24
   crosshairColor: {r: 1, g: 1, b: 1, a: 1}
@@ -5509,6 +5505,7 @@ MonoBehaviour:
   interactionPrompt: "\u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u044C
     \u0418\u041A\u0421\u0423-260"
   interactionKey: 101
+  closeKey: 104
   blocksOtherInteraction: 0
 --- !u!65 &919132148210059673
 BoxCollider:
@@ -23640,6 +23637,7 @@ GameObject:
   - component: {fileID: 4523525179288008093}
   - component: {fileID: 3420999551354040190}
   - component: {fileID: 8970787854880014945}
+  - component: {fileID: 8970787854880014946}
   m_Layer: 5
   m_Name: "\u0418\u041A\u0421\u0423 UI"
   m_TagString: Untagged
@@ -26325,6 +26323,7 @@ MonoBehaviour:
   interactionPrompt: "\u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u044C
     \u0418\u041A\u0421\u0423-260"
   interactionKey: 110
+  closeKey: 27
   blocksOtherInteraction: 1
 --- !u!65 &8240612257780175124
 BoxCollider:
@@ -28367,6 +28366,19 @@ MonoBehaviour:
   showHovers: 0
   clickColor: {r: 0, g: 1, b: 0, a: 1}
   hoverColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
+--- !u!114 &8970787854880014946
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7445792754874167393}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d792a94f87e548a2ae722372a39b116b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  iksuObject: {fileID: 919132148210059672}
 --- !u!33 &8976635216535400383
 MeshFilter:
   m_ObjectHideFlags: 0

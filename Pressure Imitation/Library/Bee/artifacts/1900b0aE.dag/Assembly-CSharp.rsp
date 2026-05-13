@@ -388,6 +388,7 @@
 "Assets/Image.cs"
 "Assets/Scripts/3D/IInteractable.cs"
 "Assets/Scripts/3D/IKSU_260.cs"
+"Assets/Scripts/3D/IKSU_UI_Controller.cs"
 "Assets/Scripts/3D/InteractionSystem.cs"
 "Assets/Scripts/3D/PlayerController.cs"
 "Assets/Scripts/3D/PumpController.cs"

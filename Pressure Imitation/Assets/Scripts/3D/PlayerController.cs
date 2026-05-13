@@ -14,10 +14,6 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private float maxLookAngle = 80f;
     [SerializeField] private bool invertY = false;
     
-    [Header("Ground Check")]
-    [SerializeField] private LayerMask groundMask = -1;
-    [SerializeField] private float groundCheckDistance = 0.2f;
-    
     [Header("Crosshair Settings")]
     [SerializeField] private Sprite crosshairSprite;
     [SerializeField] private float crosshairSize = 24f;
@@ -32,14 +28,13 @@ public class PlayerController : MonoBehaviour
     
     private CharacterController controller;
     private Vector3 velocity;
-    private bool isGrounded;
     private float xRotation = 0f;
     private float currentSpeed;
     
     private float horizontalInput;
     private float verticalInput;
     private bool isRunning;
-    private bool jumpPressed;
+    private bool canJump = true;
     
     private Texture2D crosshairTexture;
     private bool isCursorLocked = true;
@@ -107,7 +102,6 @@ public class PlayerController : MonoBehaviour
     
     void OnGUI()
     {
-        // Рисуем прицел только если курсор заблокирован (игровой режим)
         if (!isCursorLocked) return;
         
         InteractionSystem interactionSystem = FindObjectOfType<InteractionSystem>();
@@ -133,38 +127,28 @@ public class PlayerController : MonoBehaviour
     
     void Update()
     {
-        // Обработка переключения курсора - в САМОМ НАЧАЛЕ Update
         if (Input.GetKeyDown(toggleCursorKey))
         {
-            Debug.Log($"[PlayerController] Нажата клавиша {toggleCursorKey}, текущее состояние isCursorLocked={isCursorLocked}");
             ToggleCursor();
         }
         
-        // Проверяем блокировку движения
         InteractionSystem interactionSystem = FindObjectOfType<InteractionSystem>();
         bool isMovementBlocked = interactionSystem != null && interactionSystem.IsMovementBlocked();
         
         if (isMovementBlocked)
         {
-            // Движение заблокировано, но курсор всё ещё может быть разблокирован
             return;
         }
         
-        // Если курсор разблокирован - движение есть, но камера не вращается
-        if (!isCursorLocked)
-        {
-            HandleInput();
-            HandleMovement();
-            HandleGravity();
-            ApplyMovement();
-            return;
-        }
-        
-        // Нормальный режим с заблокированным курсором
         HandleInput();
-        HandleMouseLook();
+        
+        if (isCursorLocked)
+        {
+            HandleMouseLook();
+        }
+        
         HandleMovement();
-        HandleGravity();
+        HandleGravityAndJump();
         ApplyMovement();
     }
     
@@ -173,12 +157,10 @@ public class PlayerController : MonoBehaviour
         if (isCursorLocked)
         {
             UnlockCursor();
-            Debug.Log("[PlayerController] Курсор разблокирован (режим UI)");
         }
         else
         {
             LockCursor();
-            Debug.Log("[PlayerController] Курсор заблокирован (игровой режим)");
         }
     }
     
@@ -187,7 +169,6 @@ public class PlayerController : MonoBehaviour
         isCursorLocked = true;
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
-        Debug.Log("[PlayerController] LockCursor: lockState=Locked, visible=false");
     }
     
     private void UnlockCursor()
@@ -195,7 +176,6 @@ public class PlayerController : MonoBehaviour
         isCursorLocked = false;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
-        Debug.Log("[PlayerController] UnlockCursor: lockState=None, visible=true");
     }
     
     public bool IsCursorLocked()
@@ -208,13 +188,10 @@ public class PlayerController : MonoBehaviour
         horizontalInput = Input.GetAxis("Horizontal");
         verticalInput = Input.GetAxis("Vertical");
         isRunning = Input.GetKey(KeyCode.LeftShift);
-        jumpPressed = Input.GetButtonDown("Jump");
     }
     
     private void HandleMouseLook()
     {
-        if (!isCursorLocked) return;
-        
         float mouseX = Input.GetAxis("Mouse X") * mouseSensitivity;
         float mouseY = Input.GetAxis("Mouse Y") * mouseSensitivity;
         
@@ -241,17 +218,26 @@ public class PlayerController : MonoBehaviour
         velocity.z = move.z * currentSpeed;
     }
     
-    private void HandleGravity()
+    private void HandleGravityAndJump()
     {
-        Vector3 spherePosition = transform.position + Vector3.down * 1f;
-        isGrounded = Physics.CheckSphere(spherePosition, groundCheckDistance, groundMask);
+        // Используем встроенную проверку CharacterController.isGrounded
+        bool isGrounded = controller.isGrounded;
         
+        // Сброс возможности прыжка при касании земли
         if (isGrounded && velocity.y < 0)
+        {
             velocity.y = -2f;
+            canJump = true;
+        }
         
-        if (isGrounded && jumpPressed)
+        // Прыжок - только если на земле и можем прыгать
+        if (isGrounded && canJump && Input.GetButtonDown("Jump"))
+        {
             velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
+            canJump = false; // Запрещаем прыгать до следующего касания земли
+        }
         
+        // Применяем гравитацию
         velocity.y += gravity * Time.deltaTime;
     }
     

@@ -46,22 +46,10 @@
     <Analyzer Include="C:\Program Files\Unity 2023.2.20f1\Editor\Data\Tools\Unity.SourceGenerators\Unity.UIToolkit.SourceGenerator.dll" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="Assets\Scripts\Core\Interfaces\IInteractable.cs" />
-    <Compile Include="Assets\Scripts\Core\Systems\CursorManager.cs" />
-    <Compile Include="Assets\Scripts\Core\Systems\InteractionSystem.cs" />
-    <Compile Include="Assets\Scripts\Core\Utilities\DebugUtilities.cs" />
-    <Compile Include="Assets\Scripts\Debug\UIDebugger.cs" />
     <Compile Include="Assets\Scripts\IKCSU260\Input\InputHandler.cs" />
     <Compile Include="Assets\Scripts\IKCSU260\Menu\IKCSU260_MenuSystem.cs" />
     <Compile Include="Assets\Scripts\IKCSU260\Input\UIInputExtensions.cs" />
     <Compile Include="Assets\Scripts\IKCSU260\Display\DisplayUIExtensions.cs" />
-    <Compile Include="Assets\Scripts\Interactables\BaseInteractable.cs" />
-    <Compile Include="Assets\Scripts\Interactables\IKSU_260\IKSU_260.cs" />
-    <Compile Include="Assets\Scripts\Interactables\IKSU_260\IKSU_UI_Controller.cs" />
-    <Compile Include="Assets\Scripts\Interactables\PumpController.cs" />
-    <Compile Include="Assets\Scripts\Interactables\ValveController.cs" />
-    <Compile Include="Assets\Scripts\Player\PlayerController.cs" />
-    <Compile Include="Assets\Scripts\Pressure\PressureController.cs" />
     <Compile Include="Assets\Scripts\Pressure\PressureMeasurement.cs" />
     <Compile Include="Assets\Scripts\3D\PumpController.cs" />
     <Compile Include="Assets\Scripts\IKCSU260\MainController\IKCSU260_MainController.cs" />
@@ -878,6 +866,8 @@
     <Reference Include="Unity.VisualScripting.SettingsProvider.Editor">
       <HintPath>C:\Users\mrfan\Desktop\Магистратура\1 семестръ\НИР\PressureImmitation\Pressure Imitation\Library\ScriptAssemblies\Unity.VisualScripting.SettingsProvider.Editor.dll</HintPath>
     </Reference>
+  </ItemGroup>
+  <ItemGroup>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <!-- To modify your build process, add your task inside one of the targets below and uncomment it.

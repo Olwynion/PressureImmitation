@@ -28,17 +28,12 @@ public class ValveController : MonoBehaviour, IInteractable
     [Header("Visual References")]
     [SerializeField] private Transform valveHandle;
     [SerializeField] private TextMeshProUGUI positionText;
-    [SerializeField] private Renderer valveRenderer;
 
-    [Header("Outline Settings")]
-    [SerializeField] private Color outlineColor = Color.yellow;
-    [SerializeField] private Color activeColor = Color.green;
-    [SerializeField] private Color selectedColor = Color.cyan;
+    [Header("Outline")]
+    [SerializeField] private Outline outline;
     
     private ValveManager valveManager;
     private InteractionSystem interactionSystem;
-    private MaterialPropertyBlock _propBlock;
-    private Color _currentColor;
     private bool isInteracting = false;
     private bool isHovered = false;
     private bool isSelected = false;
@@ -54,21 +49,13 @@ public class ValveController : MonoBehaviour, IInteractable
     {
         valveManager = FindObjectOfType<ValveManager>();
         interactionSystem = FindObjectOfType<InteractionSystem>();
-        
-        if (valveRenderer == null)
-        {
-            valveRenderer = GetComponent<MeshRenderer>();
-            if (valveRenderer == null)
-                valveRenderer = GetComponentInChildren<MeshRenderer>();
-        }
-        
-        if (valveRenderer != null)
-        {
-            _propBlock = new MaterialPropertyBlock();
-            valveRenderer.GetPropertyBlock(_propBlock);
-            _currentColor = valveRenderer.sharedMaterial.color;
-        }
-        
+
+        if (outline == null)
+            outline = GetComponent<Outline>();
+
+        if (outline == null)
+            outline = gameObject.AddComponent<Outline>();
+
         UpdateVisuals();
     }
     
@@ -163,18 +150,18 @@ public class ValveController : MonoBehaviour, IInteractable
     
     private void UpdateVisualFeedback()
     {
-        if (valveRenderer == null || _propBlock == null) return;
-        
-        Color targetColor = _currentColor;
-        if (isInteracting)
-            targetColor = activeColor;
-        else if (isSelected)
-            targetColor = selectedColor;
-        else if (isHovered)
-            targetColor = outlineColor;
-        
-        _propBlock.SetColor("_Color", targetColor);
-        valveRenderer.SetPropertyBlock(_propBlock);
+        if (outline == null) return;
+
+        if (isHovered || isInteracting || isSelected)
+        {
+            outline.enabled = true;
+            outline.OutlineColor = Color.green;
+            outline.OutlineWidth = 5f;
+        }
+        else
+        {
+            outline.enabled = false;
+        }
     }
     
     private void UpdateVisuals()
@@ -196,7 +183,7 @@ public class ValveController : MonoBehaviour, IInteractable
     public string GetInteractionPrompt()
     {
         if (isInteracting)
-            return $"Выйти (Esc) | {rotateLeftKey}: открыть, {rotateRightKey}: закрыть";
+            return $"вентиль {Mathf.RoundToInt(valvePosition)}% | {rotateLeftKey}:откр, {rotateRightKey}:закр | Esc:выход";
         return $"{interactionPrompt} ({interactionKey}) - позиция {Mathf.RoundToInt(valvePosition)}%";
     }
     

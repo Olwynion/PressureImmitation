@@ -7,6 +7,9 @@ public class IKSU_260 : MonoBehaviour, IInteractable
     [SerializeField] private GameObject iksuMesh;
     [SerializeField] private string interactionPrompt = "взять ИКСУ-260";
     [SerializeField] private KeyCode interactionKey = KeyCode.G;
+
+    [Header("Outline")]
+    [SerializeField] private Outline outline;
     
     [Header("Interaction Behavior")]
     [SerializeField] private bool blocksOtherInteraction = false;
@@ -21,6 +24,12 @@ public class IKSU_260 : MonoBehaviour, IInteractable
     {
         interactionSystem = FindObjectOfType<InteractionSystem>();
         playerController = FindObjectOfType<PlayerController>();
+
+        if (outline == null)
+            outline = GetComponent<Outline>();
+
+        if (outline == null)
+            outline = gameObject.AddComponent<Outline>();
         
         if (iksuUI != null)
             iksuUI.SetActive(false);
@@ -118,8 +127,21 @@ public class IKSU_260 : MonoBehaviour, IInteractable
         Debug.Log("ИКСУ-260 убран");
     }
     
-    public void OnHoverEnter() { }
-    public void OnHoverExit() { }
+    public void OnHoverEnter()
+    {
+        if (outline != null)
+        {
+            outline.enabled = true;
+            outline.OutlineColor = Color.green;
+            outline.OutlineWidth = 5f;
+        }
+    }
+
+    public void OnHoverExit()
+    {
+        if (outline != null)
+            outline.enabled = false;
+    }
     
     public string GetInteractionPrompt()
     {

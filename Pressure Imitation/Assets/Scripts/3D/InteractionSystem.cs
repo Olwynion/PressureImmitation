@@ -11,6 +11,8 @@ public class InteractionSystem : MonoBehaviour
     [Header("UI Settings")]
     [SerializeField] private GameObject interactionPromptUI;
     [SerializeField] private TMPro.TextMeshProUGUI promptText;
+    [SerializeField] private float fadeSpeed = 5f;
+    [SerializeField] private float backgroundOpacity = 0.6f;
     
     [Header("References")]
     [SerializeField] private Camera playerCam;
@@ -18,6 +20,9 @@ public class InteractionSystem : MonoBehaviour
     
     private IInteractable currentInteractable;
     private List<IInteractable> _activeStack = new List<IInteractable>();
+    private CanvasGroup _promptCanvasGroup;
+    private float _promptTargetAlpha;
+    private UnityEngine.UI.Image _promptBackground;
     
     void Start()
     {
@@ -38,12 +43,28 @@ public class InteractionSystem : MonoBehaviour
             interactableLayer = ~0;
         
         Debug.Log("[InteractionSystem] Система инициализирована");
+
+        if (interactionPromptUI != null)
+        {
+            interactionPromptUI.SetActive(true);
+            _promptCanvasGroup = interactionPromptUI.GetComponent<CanvasGroup>();
+            if (_promptCanvasGroup == null)
+                _promptCanvasGroup = interactionPromptUI.AddComponent<CanvasGroup>();
+            _promptCanvasGroup.alpha = 0f;
+            _promptTargetAlpha = 0f;
+
+            var bgTransform = interactionPromptUI.transform.Find("Background");
+            if (bgTransform != null)
+                _promptBackground = bgTransform.GetComponent<UnityEngine.UI.Image>();
+        }
     }
     
     void Update()
     {
         HandleInteractionRaycast();
-        
+        RefreshPrompt();
+        HandlePromptFade();
+
         KeyCode currentKey = defaultInteractionKey;
         if (currentInteractable != null)
         {
@@ -85,7 +106,6 @@ public class InteractionSystem : MonoBehaviour
         {
             _activeStack.Add(interactable);
         }
-        HideInteractionPrompt();
         Debug.Log($"[InteractionSystem] START: {interactable}, стэк={_activeStack.Count}");
     }
     
@@ -109,9 +129,9 @@ public class InteractionSystem : MonoBehaviour
     
     private void TryShowPrompt()
     {
-        if (currentInteractable != null && !IsActionActive())
+        if (currentInteractable != null)
             ShowInteractionPrompt(currentInteractable.GetInteractionPrompt(), currentInteractable.GetInteractionKey());
-        else if (currentInteractable == null)
+        else
             HideInteractionPrompt();
     }
     
@@ -167,8 +187,7 @@ public class InteractionSystem : MonoBehaviour
                     currentInteractable = interactable;
                     currentInteractable.OnHoverEnter();
                     
-                    if (!IsActionActive())
-                        ShowInteractionPrompt(currentInteractable.GetInteractionPrompt(), currentInteractable.GetInteractionKey());
+                    ShowInteractionPrompt(currentInteractable.GetInteractionPrompt(), currentInteractable.GetInteractionKey());
                 }
                 return;
             }
@@ -184,19 +203,43 @@ public class InteractionSystem : MonoBehaviour
         }
     }
     
+    private void HandlePromptFade()
+    {
+        if (_promptCanvasGroup == null) return;
+
+        _promptCanvasGroup.alpha = Mathf.Lerp(
+            _promptCanvasGroup.alpha, _promptTargetAlpha,
+            Time.deltaTime * fadeSpeed);
+
+        if (_promptBackground != null)
+        {
+            var c = _promptBackground.color;
+            c.a = backgroundOpacity * _promptCanvasGroup.alpha;
+            _promptBackground.color = c;
+        }
+    }
+
+    private void RefreshPrompt()
+    {
+        if (currentInteractable != null && promptText != null)
+        {
+            string key = currentInteractable.GetInteractionKey().ToString();
+            promptText.text = $"Нажмите {key} чтобы {currentInteractable.GetInteractionPrompt()}";
+        }
+    }
+
     private void ShowInteractionPrompt(string prompt, KeyCode key)
     {
         if (interactionPromptUI != null)
         {
-            interactionPromptUI.SetActive(true);
             if (promptText != null)
                 promptText.text = $"Нажмите {key} чтобы {prompt}";
+            _promptTargetAlpha = 1f;
         }
     }
-    
+
     private void HideInteractionPrompt()
     {
-        if (interactionPromptUI != null)
-            interactionPromptUI.SetActive(false);
+        _promptTargetAlpha = 0f;
     }
 }

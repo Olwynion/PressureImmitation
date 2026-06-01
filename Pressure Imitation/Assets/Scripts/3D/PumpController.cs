@@ -47,10 +47,7 @@ public class PumpController : MonoBehaviour, IInteractable
     [SerializeField] private SpringData spring;
 
     [Header("Visual Feedback")]
-    [SerializeField] private Renderer pumpRenderer;
-    [SerializeField] private Color hoverColor = Color.yellow;
-    [SerializeField] private Color activeColor = Color.green;
-    [SerializeField] private Color pumpingColor = Color.red;
+    [SerializeField] private Outline outline;
 
     [Header("Audio")]
     [SerializeField] private AudioClip pumpSound;
@@ -63,8 +60,6 @@ public class PumpController : MonoBehaviour, IInteractable
     [Header("UI")]
     [SerializeField] private TextMeshProUGUI positionText;
 
-    private MaterialPropertyBlock _pumpPropBlock;
-    private Color _pumpDefaultColor;
     private bool isHovered = false;
     private bool isSelected = false;
     private InteractionSystem interactionSystem;
@@ -90,15 +85,11 @@ public class PumpController : MonoBehaviour, IInteractable
 
     private void Start()
     {
-        if (pumpRenderer == null)
-            pumpRenderer = GetComponent<MeshRenderer>();
+        if (outline == null)
+            outline = GetComponent<Outline>();
 
-        if (pumpRenderer != null)
-        {
-            _pumpPropBlock = new MaterialPropertyBlock();
-            pumpRenderer.GetPropertyBlock(_pumpPropBlock);
-            _pumpDefaultColor = pumpRenderer.sharedMaterial.color;
-        }
+        if (outline == null)
+            outline = gameObject.AddComponent<Outline>();
 
         interactionSystem = FindObjectOfType<InteractionSystem>();
 
@@ -429,20 +420,18 @@ public class PumpController : MonoBehaviour, IInteractable
 
     private void UpdateVisualFeedback(bool isPumpingNow = false)
     {
-        if (pumpRenderer == null || _pumpPropBlock == null) return;
+        if (outline == null) return;
 
-        Color targetColor = _pumpDefaultColor;
-        if (isPumpingNow)
-            targetColor = pumpingColor;
-        else if (isInteracting)
-            targetColor = activeColor;
-        else if (isSelected)
-            targetColor = Color.cyan;
-        else if (isHovered)
-            targetColor = hoverColor;
-
-        _pumpPropBlock.SetColor("_Color", targetColor);
-        pumpRenderer.SetPropertyBlock(_pumpPropBlock);
+        if (isHovered)
+        {
+            outline.enabled = true;
+            outline.OutlineColor = Color.green;
+            outline.OutlineWidth = 5f;
+        }
+        else
+        {
+            outline.enabled = false;
+        }
     }
 
     public void Interact(Transform interactor)
@@ -496,6 +485,7 @@ public class PumpController : MonoBehaviour, IInteractable
             StopCoroutine(pumpCoroutine);
             pumpCoroutine = null;
             isPumping = false;
+            IsPumpingAnimation = false;
 
             for (int i = 0; i < legs.Length; i++)
                 RestoreLeg(i);

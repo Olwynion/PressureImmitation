@@ -83,6 +83,8 @@ public class PumpController : MonoBehaviour, IInteractable
 
     private Vector3 _visualCenterLocal;
 
+    public static bool IsPumpingAnimation { get; private set; }
+
     public bool IsInteracting => isInteracting;
     public bool IsActive => isInteracting;
 
@@ -235,6 +237,7 @@ public class PumpController : MonoBehaviour, IInteractable
     private IEnumerator PumpAllLegs()
     {
         isPumping = true;
+        IsPumpingAnimation = true;
         UpdateVisualFeedback(true);
 
         float elapsed = 0f;
@@ -281,6 +284,7 @@ public class PumpController : MonoBehaviour, IInteractable
         RestoreSpring();
 
         isPumping = false;
+        IsPumpingAnimation = false;
         UpdateVisualFeedback(false);
         pumpCoroutine = null;
     }

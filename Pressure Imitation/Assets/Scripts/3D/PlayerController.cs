@@ -135,8 +135,8 @@ public class PlayerController : MonoBehaviour
         
         bool isMovementBlocked = _interactionSystem != null && _interactionSystem.IsMovementBlocked();
 
-        // Камера вращается даже если движение заблокировано
-        if (isCursorLocked)
+        // Камера вращается даже если движение заблокировано, кроме времени качания
+        if (isCursorLocked && !PumpController.IsPumpingAnimation)
         {
             HandleMouseLook();
         }

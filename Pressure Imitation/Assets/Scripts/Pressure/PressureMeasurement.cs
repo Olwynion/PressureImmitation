@@ -26,9 +26,9 @@ public class PressureMeasurement : MonoBehaviour
         }
         set 
         {
-            // Установка мгновенного значения напрямую
             _rawPressure = value;
-            // Можно очищать буфер при резкой смене, но для совместимости оставим так
+            pressureBuffer.Clear();
+            pressureBuffer.Enqueue(value);
         }
     }
 

@@ -845,6 +845,9 @@
     <Reference Include="Unity.VisualScripting.Flow">
       <HintPath>C:\Users\mrfan\Desktop\Магистратура\1 семестръ\НИР\PressureImmitation\Pressure Imitation\Library\ScriptAssemblies\Unity.VisualScripting.Flow.dll</HintPath>
     </Reference>
+    <Reference Include="AnkleBreaker.UnityMCP.Editor">
+      <HintPath>C:\Users\mrfan\Desktop\Магистратура\1 семестръ\НИР\PressureImmitation\Pressure Imitation\Library\ScriptAssemblies\AnkleBreaker.UnityMCP.Editor.dll</HintPath>
+    </Reference>
     <Reference Include="Unity.EditorCoroutines.Editor">
       <HintPath>C:\Users\mrfan\Desktop\Магистратура\1 семестръ\НИР\PressureImmitation\Pressure Imitation\Library\ScriptAssemblies\Unity.EditorCoroutines.Editor.dll</HintPath>
     </Reference>

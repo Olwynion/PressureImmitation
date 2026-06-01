@@ -1,5 +1,12 @@
 {
   "dependencies": {
+    "com.anklebreaker.unity-mcp": {
+      "version": "https://github.com/AnkleBreaker-Studio/unity-mcp-plugin.git",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {},
+      "hash": "fefec182a693f9bf5c33007f5a5096d8972a2e41"
+    },
     "com.unity.2d.sprite": {
       "version": "1.0.0",
       "depth": 0,

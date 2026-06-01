@@ -1,19 +1,14 @@
 ﻿using UnityEngine;
-using UnityEngine.UI;
 
 public class IKSU_UI_Controller : MonoBehaviour
 {
     [Header("References")]
     [SerializeField] private IKSU_260 iksuObject;
     
-    void Start()
-    {
-    }
-    
     void Update()
     {
-        // Закрытие по Escape даже когда курсор на UI
-        if (Input.GetKeyDown(KeyCode.H))
+        KeyCode closeKey = (iksuObject != null) ? iksuObject.GetInteractionKey() : KeyCode.None;
+        if (Input.GetKeyDown(closeKey) || Input.GetKeyDown(KeyCode.Escape))
         {
             CloseIKSU();
         }
@@ -30,9 +25,5 @@ public class IKSU_UI_Controller : MonoBehaviour
         {
             iksuObject.StopInteraction();
         }
-    }
-    
-    void OnDestroy()
-    {
     }
 }

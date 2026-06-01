@@ -6,8 +6,7 @@ public class IKSU_260 : MonoBehaviour, IInteractable
     [SerializeField] private GameObject iksuUI;
     [SerializeField] private GameObject iksuMesh;
     [SerializeField] private string interactionPrompt = "взять ИКСУ-260";
-    [SerializeField] private KeyCode interactionKey = KeyCode.N;
-    [SerializeField] private KeyCode closeKey = KeyCode.Escape;
+    [SerializeField] private KeyCode interactionKey = KeyCode.G;
     
     [Header("Interaction Behavior")]
     [SerializeField] private bool blocksOtherInteraction = false;
@@ -30,15 +29,6 @@ public class IKSU_260 : MonoBehaviour, IInteractable
         if (col == null)
         {
             Debug.LogWarning($"На объекте {gameObject.name} НЕТ КОЛЛАЙДЕРА!");
-        }
-    }
-    
-    void Update()
-    {
-        // Обработка закрытия ИКСУ по клавише Escape
-        if (isActive && Input.GetKeyDown(closeKey))
-        {
-            DeactivateIKSU();
         }
     }
     
@@ -94,7 +84,7 @@ public class IKSU_260 : MonoBehaviour, IInteractable
             Cursor.visible = true;
         }
         
-        Debug.Log($"ИКСУ-260 взят. Для закрытия нажмите {closeKey}");
+        Debug.Log($"ИКСУ-260 взят. Для закрытия нажмите {interactionKey}");
     }
     
     private void DeactivateIKSU()
@@ -120,9 +110,9 @@ public class IKSU_260 : MonoBehaviour, IInteractable
             Cursor.visible = false;
         }
         
-        if (interactionSystem != null && interactionSystem.IsActionActive())
+        if (interactionSystem != null)
         {
-            interactionSystem.EndCurrentAction();
+            interactionSystem.EndAction(this);
         }
         
         Debug.Log("ИКСУ-260 убран");
@@ -134,7 +124,7 @@ public class IKSU_260 : MonoBehaviour, IInteractable
     public string GetInteractionPrompt()
     {
         if (isActive)
-            return $"убрать ИКСУ-260 ({closeKey})";
+            return $"убрать ИКСУ-260 ({interactionKey})";
         return $"{interactionPrompt} ({interactionKey})";
     }
 }

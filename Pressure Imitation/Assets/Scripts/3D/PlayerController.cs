@@ -38,6 +38,7 @@ public class PlayerController : MonoBehaviour
     
     private Texture2D crosshairTexture;
     private bool isCursorLocked = true;
+    private InteractionSystem _interactionSystem;
     
     void Start()
     {
@@ -51,6 +52,7 @@ public class PlayerController : MonoBehaviour
         }
         
         CreateCrosshairTexture();
+        _interactionSystem = FindObjectOfType<InteractionSystem>();
         
         if (startWithCursorLocked)
             LockCursor();
@@ -104,8 +106,7 @@ public class PlayerController : MonoBehaviour
     {
         if (!isCursorLocked) return;
         
-        InteractionSystem interactionSystem = FindObjectOfType<InteractionSystem>();
-        if (interactionSystem != null && interactionSystem.IsActionActive()) return;
+        if (_interactionSystem != null && _interactionSystem.IsActionActive()) return;
         
         if (crosshairTexture == null) return;
         
@@ -132,8 +133,7 @@ public class PlayerController : MonoBehaviour
             ToggleCursor();
         }
         
-        InteractionSystem interactionSystem = FindObjectOfType<InteractionSystem>();
-        bool isMovementBlocked = interactionSystem != null && interactionSystem.IsMovementBlocked();
+        bool isMovementBlocked = _interactionSystem != null && _interactionSystem.IsMovementBlocked();
         
         if (isMovementBlocked)
         {

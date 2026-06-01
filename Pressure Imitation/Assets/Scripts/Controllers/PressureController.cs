@@ -45,6 +45,8 @@ public class PressureController : MonoBehaviour
 
     private float targetNumber = 0f;
     private bool isAnimating = false;
+    private float _animStartValue;
+    private float _animTimer;
     private bool isOnCooldown = false;
     private float lastPumpTime = 0f;
 
@@ -86,9 +88,25 @@ public class PressureController : MonoBehaviour
         
         if (isAnimating)
         {
-            currentNumber = targetNumber;
-            isAnimating = false;
-            UpdateText();
+            if (animationDuration > 0f)
+            {
+                _animTimer += Time.deltaTime;
+                float t = Mathf.Clamp01(_animTimer / animationDuration);
+                currentNumber = Mathf.Lerp(_animStartValue, targetNumber, t);
+                UpdateText();
+                if (t >= 1f)
+                {
+                    currentNumber = targetNumber;
+                    isAnimating = false;
+                    UpdateText();
+                }
+            }
+            else
+            {
+                currentNumber = targetNumber;
+                isAnimating = false;
+                UpdateText();
+            }
         }
         
         if (pressureBridge != null)
@@ -205,6 +223,8 @@ public class PressureController : MonoBehaviour
     public void SetTargetPressure(float targetPressure)
     {
         targetNumber = Mathf.Clamp(targetPressure, minValue, maxValue);
+        _animStartValue = currentNumber;
+        _animTimer = 0f;
         isAnimating = true;
     }
     

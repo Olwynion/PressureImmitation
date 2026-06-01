@@ -38,7 +38,8 @@ public class PumpController : MonoBehaviour, IInteractable
     [Header("UI")]
     [SerializeField] private TextMeshProUGUI positionText;
     
-    private Material originalMaterial;
+    private MaterialPropertyBlock _pumpPropBlock;
+    private Color _pumpDefaultColor;
     private bool isHovered = false;
     private bool isSelected = false;
     private InteractionSystem interactionSystem;
@@ -55,7 +56,11 @@ public class PumpController : MonoBehaviour, IInteractable
             pumpRenderer = GetComponent<MeshRenderer>();
         
         if (pumpRenderer != null)
-            originalMaterial = pumpRenderer.material;
+        {
+            _pumpPropBlock = new MaterialPropertyBlock();
+            pumpRenderer.GetPropertyBlock(_pumpPropBlock);
+            _pumpDefaultColor = pumpRenderer.sharedMaterial.color;
+        }
         
         interactionSystem = FindObjectOfType<InteractionSystem>();
         
@@ -219,7 +224,10 @@ public class PumpController : MonoBehaviour, IInteractable
                 Renderer legRenderer = pumpLegs[i].GetComponent<Renderer>();
                 if (legRenderer != null)
                 {
-                    legRenderer.material.color = (i == currentLegIndex) ? Color.cyan : Color.white;
+                    MaterialPropertyBlock legBlock = new MaterialPropertyBlock();
+                    legRenderer.GetPropertyBlock(legBlock);
+                    legBlock.SetColor("_Color", Color.white);
+                    legRenderer.SetPropertyBlock(legBlock);
                 }
             }
         }
@@ -235,18 +243,20 @@ public class PumpController : MonoBehaviour, IInteractable
     
     private void UpdateVisualFeedback(bool isPumpingNow = false)
     {
-        if (pumpRenderer == null) return;
+        if (pumpRenderer == null || _pumpPropBlock == null) return;
         
+        Color targetColor = _pumpDefaultColor;
         if (isPumpingNow)
-            pumpRenderer.material.color = pumpingColor;
+            targetColor = pumpingColor;
         else if (isInteracting)
-            pumpRenderer.material.color = activeColor;
+            targetColor = activeColor;
         else if (isSelected)
-            pumpRenderer.material.color = Color.cyan;
+            targetColor = Color.cyan;
         else if (isHovered)
-            pumpRenderer.material.color = hoverColor;
-        else
-            pumpRenderer.material = originalMaterial;
+            targetColor = hoverColor;
+        
+        _pumpPropBlock.SetColor("_Color", targetColor);
+        pumpRenderer.SetPropertyBlock(_pumpPropBlock);
     }
     
     public void Interact(Transform interactor)
@@ -338,7 +348,12 @@ public class PumpController : MonoBehaviour, IInteractable
                 {
                     Renderer legRenderer = pumpLegs[i].GetComponent<Renderer>();
                     if (legRenderer != null)
-                        legRenderer.material.color = Color.white;
+                    {
+                        MaterialPropertyBlock legBlock = new MaterialPropertyBlock();
+                        legRenderer.GetPropertyBlock(legBlock);
+                        legBlock.SetColor("_Color", Color.white);
+                        legRenderer.SetPropertyBlock(legBlock);
+                    }
                 }
             }
         }

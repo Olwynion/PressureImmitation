@@ -49,8 +49,17 @@ public class TestSensorEmulator : MonoBehaviour
         float testReading = referencePressure + baseError + hysteresisOffset;
         
         // 4. Ограничение по диапазону (не уходим за пределы)
-        var calData = FindObjectOfType<MenuSystem>().GetCalibrationData();
-        float clamped = Mathf.Clamp(testReading, calData.lowerLimit, calData.upperLimit);
+        var menuSystem = FindObjectOfType<MenuSystem>();
+        float clamped;
+        if (menuSystem != null)
+        {
+            var calData = menuSystem.GetCalibrationData();
+            clamped = Mathf.Clamp(testReading, calData.lowerLimit, calData.upperLimit);
+        }
+        else
+        {
+            clamped = Mathf.Max(0f, testReading);
+        }
         
         //  Debug.Log($"Эмуляция: Ref={referencePressure:F2}, Forward={isForwardPass}, " +
                   // $"Error={baseError:F3}, Hyst={hysteresisOffset:F3}, Test={clamped:F2}");

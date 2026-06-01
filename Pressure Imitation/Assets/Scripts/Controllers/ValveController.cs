@@ -6,7 +6,7 @@ public class ValveController : MonoBehaviour, IInteractable
     [Header("Valve Settings")]
     [SerializeField] private float rotationSpeed = 50f;
     [SerializeField] private KeyCode rotateLeftKey = KeyCode.Q;
-    [SerializeField] private KeyCode rotateRightKey = KeyCode.E;
+    [SerializeField] private KeyCode rotateRightKey = KeyCode.R;
     
     [Header("Interaction Settings")]
     [SerializeField] private KeyCode interactionKey = KeyCode.E;
@@ -35,9 +35,10 @@ public class ValveController : MonoBehaviour, IInteractable
     [SerializeField] private Color activeColor = Color.green;
     [SerializeField] private Color selectedColor = Color.cyan;
     
-    private Material originalMaterial;
     private ValveManager valveManager;
     private InteractionSystem interactionSystem;
+    private MaterialPropertyBlock _propBlock;
+    private Color _currentColor;
     private bool isInteracting = false;
     private bool isHovered = false;
     private bool isSelected = false;
@@ -62,7 +63,11 @@ public class ValveController : MonoBehaviour, IInteractable
         }
         
         if (valveRenderer != null)
-            originalMaterial = valveRenderer.material;
+        {
+            _propBlock = new MaterialPropertyBlock();
+            valveRenderer.GetPropertyBlock(_propBlock);
+            _currentColor = valveRenderer.sharedMaterial.color;
+        }
         
         UpdateVisuals();
     }
@@ -158,16 +163,18 @@ public class ValveController : MonoBehaviour, IInteractable
     
     private void UpdateVisualFeedback()
     {
-        if (valveRenderer == null) return;
+        if (valveRenderer == null || _propBlock == null) return;
         
+        Color targetColor = _currentColor;
         if (isInteracting)
-            valveRenderer.material.color = activeColor;
+            targetColor = activeColor;
         else if (isSelected)
-            valveRenderer.material.color = selectedColor;
+            targetColor = selectedColor;
         else if (isHovered)
-            valveRenderer.material.color = outlineColor;
-        else
-            valveRenderer.material = originalMaterial;
+            targetColor = outlineColor;
+        
+        _propBlock.SetColor("_Color", targetColor);
+        valveRenderer.SetPropertyBlock(_propBlock);
     }
     
     private void UpdateVisuals()

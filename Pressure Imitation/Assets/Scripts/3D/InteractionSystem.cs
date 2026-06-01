@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Collections.Generic;
 
 public class InteractionSystem : MonoBehaviour
 {
@@ -16,8 +17,7 @@ public class InteractionSystem : MonoBehaviour
     [SerializeField] private Transform playerTransform;
     
     private IInteractable currentInteractable;
-    private IInteractable activeInteractable;
-    private bool isActionActive = false;
+    private List<IInteractable> _activeStack = new List<IInteractable>();
     
     void Start()
     {
@@ -52,65 +52,30 @@ public class InteractionSystem : MonoBehaviour
         
         if (Input.GetKeyDown(currentKey))
         {
-            Debug.Log($"[InteractionSystem] Нажата клавиша {currentKey}, isActionActive={isActionActive}, activeInteractable={activeInteractable}");
+            IInteractable top = GetActiveInteractable();
             
-            // Случай 1: Активен ИКСУ (НЕ блокирует)
-            if (isActionActive && activeInteractable is IKSU_260)
+            if (top != null)
             {
-                // Если нажата клавиша ДРУГОГО объекта - начинаем взаимодействие с ним, ИКСУ остаётся
-                if (currentInteractable != null && currentInteractable != activeInteractable)
+                if (currentInteractable != null)
                 {
-                    Debug.Log($"[InteractionSystem] ИКСУ активен, начинаем взаимодействие с {currentInteractable}");
-                    currentInteractable.Interact(playerTransform);
-                    // НЕ завершаем ИКСУ, просто добавляем новое действие
-                    StartCurrentAction(currentInteractable);
-                    return;
+                    if (currentInteractable == top)
+                    {
+                        top.StopInteraction();
+                        EndCurrentAction();
+                    }
+                    else if (!top.BlocksOtherInteraction())
+                    {
+                        currentInteractable.Interact(playerTransform);
+                        StartCurrentAction(currentInteractable);
+                    }
+                    else
+                    {
+                        Debug.Log("[InteractionSystem] Активный объект блокирует другие взаимодействия!");
+                    }
                 }
-                
-                // Если нажата клавиша ИКСУ - убираем ИКСУ
-                if (currentInteractable == activeInteractable)
-                {
-                    Debug.Log("[InteractionSystem] Убираем ИКСУ");
-                    activeInteractable.StopInteraction();
-                    EndCurrentAction();
-                }
-                return;
             }
-            
-            // Случай 2: Активен другой объект (вентиль/помпа - БЛОКИРУЕТ)
-            if (isActionActive && activeInteractable != null && activeInteractable.BlocksOtherInteraction())
+            else if (currentInteractable != null)
             {
-                // Если нажата клавиша ИКСУ - закрываем текущий объект, но ИКСУ остаётся
-                if (currentInteractable is IKSU_260)
-                {
-                    Debug.Log("[InteractionSystem] Завершаем текущее действие, ИКСУ остаётся");
-                    activeInteractable.StopInteraction();
-                    EndCurrentAction();
-                    
-                    // Активируем ИКСУ
-                    currentInteractable.Interact(playerTransform);
-                    StartCurrentAction(currentInteractable);
-                    return;
-                }
-                
-                // Если нажата клавиша текущего объекта - завершаем его
-                if (currentInteractable == activeInteractable)
-                {
-                    Debug.Log("[InteractionSystem] Завершаем текущее действие");
-                    activeInteractable.StopInteraction();
-                    EndCurrentAction();
-                }
-                else
-                {
-                    Debug.Log("[InteractionSystem] Активный объект блокирует другие взаимодействия!");
-                }
-                return;
-            }
-            
-            // Случай 3: Нет активного действия - начинаем новое
-            if (currentInteractable != null)
-            {
-                Debug.Log("[InteractionSystem] Начинаем новое взаимодействие");
                 currentInteractable.Interact(playerTransform);
                 StartCurrentAction(currentInteractable);
             }
@@ -119,37 +84,58 @@ public class InteractionSystem : MonoBehaviour
     
     public void StartCurrentAction(IInteractable interactable)
     {
-        isActionActive = true;
-        activeInteractable = interactable;
+        if (!_activeStack.Contains(interactable))
+        {
+            _activeStack.Add(interactable);
+        }
         HideInteractionPrompt();
-        Debug.Log($"[InteractionSystem] START: {interactable}, BlocksOtherInteraction={interactable.BlocksOtherInteraction()}");
+        Debug.Log($"[InteractionSystem] START: {interactable}, стэк={_activeStack.Count}");
     }
     
     public void EndCurrentAction()
     {
-        isActionActive = false;
-        activeInteractable = null;
+        if (_activeStack.Count > 0)
+        {
+            _activeStack.RemoveAt(_activeStack.Count - 1);
+        }
         
-        if (currentInteractable != null)
+        TryShowPrompt();
+        Debug.Log($"[InteractionSystem] END: стэк={_activeStack.Count}");
+    }
+    
+    public void EndAction(IInteractable interactable)
+    {
+        _activeStack.Remove(interactable);
+        TryShowPrompt();
+        Debug.Log($"[InteractionSystem] END (targeted): {interactable}, стэк={_activeStack.Count}");
+    }
+    
+    private void TryShowPrompt()
+    {
+        if (currentInteractable != null && !IsActionActive())
             ShowInteractionPrompt(currentInteractable.GetInteractionPrompt(), currentInteractable.GetInteractionKey());
-        
-        Debug.Log("[InteractionSystem] END: действие завершено");
+        else if (currentInteractable == null)
+            HideInteractionPrompt();
     }
     
     public bool IsActionActive()
     {
-        return isActionActive;
+        return _activeStack.Count > 0;
     }
     
     public IInteractable GetActiveInteractable()
     {
-        return activeInteractable;
+        return _activeStack.Count > 0 ? _activeStack[_activeStack.Count - 1] : null;
     }
     
     public bool IsMovementBlocked()
     {
-        // Движение блокируется только если активен объект, который БЛОКИРУЕТ (вентиль/помпа)
-        return isActionActive && activeInteractable != null && activeInteractable.BlocksOtherInteraction();
+        for (int i = 0; i < _activeStack.Count; i++)
+        {
+            if (_activeStack[i] != null && _activeStack[i].BlocksOtherInteraction())
+                return true;
+        }
+        return false;
     }
     
     private void HandleInteractionRaycast()
@@ -165,8 +151,7 @@ public class InteractionSystem : MonoBehaviour
             
             if (interactable != null)
             {
-                // Если активен блокирующий объект и это не тот же объект - не показываем подсказку
-                if (IsMovementBlocked() && interactable != activeInteractable)
+                if (IsMovementBlocked() && interactable != GetActiveInteractable())
                 {
                     if (currentInteractable != null)
                     {
@@ -185,7 +170,7 @@ public class InteractionSystem : MonoBehaviour
                     currentInteractable = interactable;
                     currentInteractable.OnHoverEnter();
                     
-                    if (!isActionActive)
+                    if (!IsActionActive())
                         ShowInteractionPrompt(currentInteractable.GetInteractionPrompt(), currentInteractable.GetInteractionKey());
                 }
                 return;
@@ -197,7 +182,7 @@ public class InteractionSystem : MonoBehaviour
             currentInteractable.OnHoverExit();
             currentInteractable = null;
             
-            if (!isActionActive)
+            if (!IsActionActive())
                 HideInteractionPrompt();
         }
     }

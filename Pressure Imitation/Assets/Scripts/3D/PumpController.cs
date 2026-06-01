@@ -422,7 +422,11 @@ public class PumpController : MonoBehaviour, IInteractable
     {
         if (outline == null) return;
 
-        if (isHovered)
+        if (isInteracting || isPumping)
+        {
+            outline.enabled = false;
+        }
+        else if (isHovered)
         {
             outline.enabled = true;
             outline.OutlineColor = Color.green;

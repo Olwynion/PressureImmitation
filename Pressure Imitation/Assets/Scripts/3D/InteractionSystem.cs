@@ -106,6 +106,7 @@ public class InteractionSystem : MonoBehaviour
         {
             _activeStack.Add(interactable);
         }
+        HideInteractionPrompt();
         Debug.Log($"[InteractionSystem] START: {interactable}, стэк={_activeStack.Count}");
     }
     
@@ -129,9 +130,9 @@ public class InteractionSystem : MonoBehaviour
     
     private void TryShowPrompt()
     {
-        if (currentInteractable != null)
+        if (currentInteractable != null && !IsActionActive())
             ShowInteractionPrompt(currentInteractable.GetInteractionPrompt(), currentInteractable.GetInteractionKey());
-        else
+        else if (currentInteractable == null)
             HideInteractionPrompt();
     }
     
@@ -187,7 +188,8 @@ public class InteractionSystem : MonoBehaviour
                     currentInteractable = interactable;
                     currentInteractable.OnHoverEnter();
                     
-                    ShowInteractionPrompt(currentInteractable.GetInteractionPrompt(), currentInteractable.GetInteractionKey());
+                    if (!IsActionActive())
+                        ShowInteractionPrompt(currentInteractable.GetInteractionPrompt(), currentInteractable.GetInteractionKey());
                 }
                 return;
             }
@@ -234,6 +236,15 @@ public class InteractionSystem : MonoBehaviour
         {
             if (promptText != null)
                 promptText.text = $"Нажмите {key} чтобы {prompt}";
+            _promptTargetAlpha = 1f;
+        }
+    }
+
+    public void SetPromptText(string text, KeyCode key)
+    {
+        if (interactionPromptUI != null && promptText != null)
+        {
+            promptText.text = $"Нажмите {key} чтобы {text}";
             _promptTargetAlpha = 1f;
         }
     }

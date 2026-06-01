@@ -62,8 +62,11 @@ public class ValveController : MonoBehaviour, IInteractable
     void Update()
     {
         if (isInteracting)
+        {
             HandleRotationInput();
-        
+            UpdatePrompt();
+        }
+
         UpdateVisuals();
     }
     
@@ -108,10 +111,15 @@ public class ValveController : MonoBehaviour, IInteractable
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         UpdateVisualFeedback();
-        
+
         if (interactionSystem != null)
+        {
             interactionSystem.StartCurrentAction(this);
-        
+            interactionSystem.SetPromptText(
+                $"вентиль {Mathf.RoundToInt(valvePosition)}% | {rotateLeftKey}:откр, {rotateRightKey}:закр | Esc:выход",
+                GetInteractionKey());
+        }
+
         Debug.Log($"Вентиль {gameObject.name}: вход в режим");
     }
     
@@ -161,6 +169,16 @@ public class ValveController : MonoBehaviour, IInteractable
         else
         {
             outline.enabled = false;
+        }
+    }
+
+    private void UpdatePrompt()
+    {
+        if (interactionSystem != null)
+        {
+            interactionSystem.SetPromptText(
+                $"вентиль {Mathf.RoundToInt(valvePosition)}% | {rotateLeftKey}:откр, {rotateRightKey}:закр | Esc:выход",
+                GetInteractionKey());
         }
     }
     

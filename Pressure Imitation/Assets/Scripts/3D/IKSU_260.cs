@@ -129,6 +129,8 @@ public class IKSU_260 : MonoBehaviour, IInteractable
     
     public void OnHoverEnter()
     {
+        if (isActive) return;
+
         if (outline != null)
         {
             outline.enabled = true;

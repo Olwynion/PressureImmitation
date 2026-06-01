@@ -23,10 +23,8 @@ public class PumpController : MonoBehaviour, IInteractable
 
     [Header("Pump Settings")]
     [SerializeField] private float pumpSpeed = 1f;
-    [SerializeField] private KeyCode pumpKey = KeyCode.Space;
 
     [Header("Interaction Settings")]
-    [SerializeField] private KeyCode interactionKey = KeyCode.E;
     [SerializeField] private string interactionPrompt = "использовать помпу";
     [SerializeField] private bool blocksOtherInteraction = false;
 
@@ -51,7 +49,6 @@ public class PumpController : MonoBehaviour, IInteractable
 
     [Header("Audio")]
     [SerializeField] private AudioClip pumpSound;
-    [SerializeField] private float pumpSoundVolume = 0.7f;
 
     [Header("Current State")]
     [SerializeField] private bool isInteracting = false;
@@ -207,9 +204,9 @@ public class PumpController : MonoBehaviour, IInteractable
 
     private void HandlePumpInput()
     {
-        if (Input.GetKeyDown(pumpKey))
+        if (Input.GetKeyDown(SettingsManager.pumpKey))
         {
-            Debug.Log($"Нажата клавиша {pumpKey} для качания");
+            Debug.Log($"Нажата клавиша {SettingsManager.pumpKey} для качания");
             StartPumping();
         }
     }
@@ -253,7 +250,7 @@ public class PumpController : MonoBehaviour, IInteractable
         IncreasePressure();
 
         if (pumpSound != null)
-            audioSource.PlayOneShot(pumpSound, pumpSoundVolume);
+            audioSource.PlayOneShot(pumpSound, SettingsManager.soundVolume);
 
         elapsed = 0f;
         while (elapsed < pumpSpeed / 2)
@@ -456,7 +453,7 @@ public class PumpController : MonoBehaviour, IInteractable
 
     public KeyCode GetInteractionKey()
     {
-        return interactionKey;
+        return SettingsManager.interactKey;
     }
 
     public bool BlocksOtherInteraction()
@@ -535,6 +532,6 @@ public class PumpController : MonoBehaviour, IInteractable
 
     public string GetInteractionPrompt()
     {
-        return $"{interactionPrompt} ({interactionKey}) - качает давление";
+        return $"{interactionPrompt} ({SettingsManager.interactKey}) - качает давление";
     }
 }

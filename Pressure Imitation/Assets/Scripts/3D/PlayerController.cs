@@ -10,7 +10,6 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private float gravity = -9.81f;
     
     [Header("Mouse Look")]
-    [SerializeField] private float mouseSensitivity = 2f;
     [SerializeField] private float maxLookAngle = 80f;
     [SerializeField] private bool invertY = false;
     
@@ -54,6 +53,8 @@ public class PlayerController : MonoBehaviour
         CreateCrosshairTexture();
         _interactionSystem = FindObjectOfType<InteractionSystem>();
         
+        AudioListener.volume = SettingsManager.soundVolume;
+
         if (startWithCursorLocked)
             LockCursor();
         else
@@ -205,8 +206,8 @@ public class PlayerController : MonoBehaviour
     
     private void HandleMouseLook()
     {
-        float mouseX = Input.GetAxis("Mouse X") * mouseSensitivity;
-        float mouseY = Input.GetAxis("Mouse Y") * mouseSensitivity;
+        float mouseX = Input.GetAxis("Mouse X") * SettingsManager.mouseSensitivity;
+        float mouseY = Input.GetAxis("Mouse Y") * SettingsManager.mouseSensitivity;
         
         transform.Rotate(Vector3.up * mouseX);
         

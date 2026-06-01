@@ -9,7 +9,6 @@ public class FirstPersonCameraController : MonoBehaviour
     [SerializeField] private float gravity = -9.81f;
     
     [Header("Поворот мышью")]
-    [SerializeField] private float mouseSensitivity = 2f;
     [SerializeField] private float maxLookUpAngle = 90f;
     [SerializeField] private float maxLookDownAngle = 90f;
     
@@ -93,8 +92,8 @@ public class FirstPersonCameraController : MonoBehaviour
     
     void HandleMouseLook()
     {
-        float mouseX = Input.GetAxis("Mouse X") * mouseSensitivity;
-        float mouseY = Input.GetAxis("Mouse Y") * mouseSensitivity;
+        float mouseX = Input.GetAxis("Mouse X") * SettingsManager.mouseSensitivity;
+        float mouseY = Input.GetAxis("Mouse Y") * SettingsManager.mouseSensitivity;
         
         yRotation += mouseX;
         xRotation -= mouseY;

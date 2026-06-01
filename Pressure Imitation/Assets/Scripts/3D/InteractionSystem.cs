@@ -5,7 +5,6 @@ public class InteractionSystem : MonoBehaviour
 {
     [Header("Interaction Settings")]
     [SerializeField] private float interactionRange = 3f;
-    [SerializeField] private KeyCode defaultInteractionKey = KeyCode.E;
     [SerializeField] private LayerMask interactableLayer = -1;
     
     [Header("UI Settings")]
@@ -65,7 +64,7 @@ public class InteractionSystem : MonoBehaviour
         RefreshPrompt();
         HandlePromptFade();
 
-        KeyCode currentKey = defaultInteractionKey;
+        KeyCode currentKey = SettingsManager.interactKey;
         if (currentInteractable != null)
         {
             currentKey = currentInteractable.GetInteractionKey();

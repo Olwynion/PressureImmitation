@@ -5,11 +5,8 @@ public class ValveController : MonoBehaviour, IInteractable
 {
     [Header("Valve Settings")]
     [SerializeField] private float rotationSpeed = 50f;
-    [SerializeField] private KeyCode rotateLeftKey = KeyCode.Q;
-    [SerializeField] private KeyCode rotateRightKey = KeyCode.R;
     
     [Header("Interaction Settings")]
-    [SerializeField] private KeyCode interactionKey = KeyCode.E;
     [SerializeField] private string interactionPrompt = "использовать вентиль";
     [SerializeField] private bool blocksOtherInteraction = false;
     
@@ -72,9 +69,11 @@ public class ValveController : MonoBehaviour, IInteractable
     
     private void HandleRotationInput()
     {
-        if (Input.GetKey(rotateLeftKey))
+        if (Input.GetKey(SettingsManager.valveRotateLeft))
+        {
             valvePosition = Mathf.Clamp(valvePosition - rotationSpeed * Time.deltaTime, 0f, 100f);
-        else if (Input.GetKey(rotateRightKey))
+        }
+        else if (Input.GetKey(SettingsManager.valveRotateRight))
             valvePosition = Mathf.Clamp(valvePosition + rotationSpeed * Time.deltaTime, 0f, 100f);
         
         if (Input.GetKeyDown(KeyCode.Escape))
@@ -97,7 +96,7 @@ public class ValveController : MonoBehaviour, IInteractable
     
     public KeyCode GetInteractionKey()
     {
-        return interactionKey;
+        return SettingsManager.interactKey;
     }
     
     public bool BlocksOtherInteraction()
@@ -116,7 +115,7 @@ public class ValveController : MonoBehaviour, IInteractable
         {
             interactionSystem.StartCurrentAction(this);
             interactionSystem.SetPromptText(
-                $"вентиль {Mathf.RoundToInt(valvePosition)}% | {rotateLeftKey}:откр, {rotateRightKey}:закр | Esc:выход",
+                $"вентиль {Mathf.RoundToInt(valvePosition)}% | {SettingsManager.valveRotateLeft}:откр, {SettingsManager.valveRotateRight}:закр | Esc:выход",
                 GetInteractionKey());
         }
 
@@ -177,7 +176,7 @@ public class ValveController : MonoBehaviour, IInteractable
         if (interactionSystem != null)
         {
             interactionSystem.SetPromptText(
-                $"вентиль {Mathf.RoundToInt(valvePosition)}% | {rotateLeftKey}:откр, {rotateRightKey}:закр | Esc:выход",
+                $"вентиль {Mathf.RoundToInt(valvePosition)}% | {SettingsManager.valveRotateLeft}:откр, {SettingsManager.valveRotateRight}:закр | Esc:выход",
                 GetInteractionKey());
         }
     }
@@ -201,8 +200,8 @@ public class ValveController : MonoBehaviour, IInteractable
     public string GetInteractionPrompt()
     {
         if (isInteracting)
-            return $"вентиль {Mathf.RoundToInt(valvePosition)}% | {rotateLeftKey}:откр, {rotateRightKey}:закр | Esc:выход";
-        return $"{interactionPrompt} ({interactionKey}) - позиция {Mathf.RoundToInt(valvePosition)}%";
+            return $"вентиль {Mathf.RoundToInt(valvePosition)}% | {SettingsManager.valveRotateLeft}:откр, {SettingsManager.valveRotateRight}:закр | Esc:выход";
+        return $"{interactionPrompt} ({SettingsManager.interactKey}) - позиция {Mathf.RoundToInt(valvePosition)}%";
     }
     
     public float GetClosureDegree() => valvePosition / 100f;

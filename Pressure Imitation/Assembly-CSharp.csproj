@@ -46,6 +46,8 @@
     <Analyzer Include="C:\Program Files\Unity 2023.2.20f1\Editor\Data\Tools\Unity.SourceGenerators\Unity.UIToolkit.SourceGenerator.dll" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Assets\Scripts\UI\SettingsManager.cs" />
+    <Compile Include="Assets\Scripts\UI\MainMenu.cs" />
     <Compile Include="Assets\Scripts\IKCSU260\Input\InputHandler.cs" />
     <Compile Include="Assets\Scripts\IKCSU260\Menu\IKCSU260_MenuSystem.cs" />
     <Compile Include="Assets\QuickOutline\Scripts\Outline.cs" />
@@ -66,9 +68,11 @@
     <Compile Include="Assets\Scripts\3D\InteractionSystem.cs" />
     <Compile Include="Assets\Scripts\3D\UIDebugger.cs" />
     <Compile Include="Assets\Scripts\IKCSU260\Display\DisplayStringUtils.cs" />
+    <Compile Include="Assets\Scripts\UI\SettingsPanel.cs" />
     <Compile Include="Assets\Scripts\3D\IKSU_UI_Controller.cs" />
     <Compile Include="Assets\Scripts\3D\IInteractable.cs" />
     <Compile Include="Assets\Scripts\Controllers\PressureController.cs" />
+    <Compile Include="Assets\Scripts\UI\PauseMenu.cs" />
     <Compile Include="Assets\Scripts\3D\PlayerController.cs" />
     <Compile Include="Assets\Phoenix3D\P3D_Wallpaper_Carpet_and_CurtainFabric_Materials_Pack\Scripts\FlashText.cs" />
     <Compile Include="Assets\Scripts\3D\IKSU_260.cs" />

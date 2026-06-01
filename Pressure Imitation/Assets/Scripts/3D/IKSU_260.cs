@@ -6,7 +6,6 @@ public class IKSU_260 : MonoBehaviour, IInteractable
     [SerializeField] private GameObject iksuUI;
     [SerializeField] private GameObject iksuMesh;
     [SerializeField] private string interactionPrompt = "взять ИКСУ-260";
-    [SerializeField] private KeyCode interactionKey = KeyCode.G;
 
     [Header("Outline")]
     [SerializeField] private Outline outline;
@@ -59,7 +58,7 @@ public class IKSU_260 : MonoBehaviour, IInteractable
     
     public KeyCode GetInteractionKey()
     {
-        return interactionKey;
+        return SettingsManager.iksuKey;
     }
     
     public bool BlocksOtherInteraction()
@@ -93,7 +92,7 @@ public class IKSU_260 : MonoBehaviour, IInteractable
             Cursor.visible = true;
         }
         
-        Debug.Log($"ИКСУ-260 взят. Для закрытия нажмите {interactionKey}");
+        Debug.Log($"ИКСУ-260 взят. Для закрытия нажмите {SettingsManager.iksuKey}");
     }
     
     private void DeactivateIKSU()
@@ -148,7 +147,7 @@ public class IKSU_260 : MonoBehaviour, IInteractable
     public string GetInteractionPrompt()
     {
         if (isActive)
-            return $"убрать ИКСУ-260 ({interactionKey})";
-        return $"{interactionPrompt} ({interactionKey})";
+            return $"убрать ИКСУ-260 ({SettingsManager.iksuKey})";
+        return $"{interactionPrompt} ({SettingsManager.iksuKey})";
     }
 }

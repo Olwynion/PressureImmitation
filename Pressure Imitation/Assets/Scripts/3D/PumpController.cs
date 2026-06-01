@@ -14,6 +14,13 @@ public class PumpController : MonoBehaviour, IInteractable
         public Quaternion pressedLocalRotation;
     }
 
+    [System.Serializable]
+    public class SpringData
+    {
+        public Transform[] objects;
+        public Vector3[] pressedLocalPositions;
+    }
+
     [Header("Pump Settings")]
     [SerializeField] private float pumpSpeed = 1f;
     [SerializeField] private KeyCode pumpKey = KeyCode.Space;
@@ -28,6 +35,9 @@ public class PumpController : MonoBehaviour, IInteractable
 
     [Header("Legs")]
     [SerializeField] private LegData[] legs;
+
+    [Header("Spring")]
+    [SerializeField] private SpringData spring;
 
     [Header("Visual Feedback")]
     [SerializeField] private Renderer pumpRenderer;
@@ -58,6 +68,7 @@ public class PumpController : MonoBehaviour, IInteractable
     private Quaternion[] _legOriginalRotations;
     private Vector3[][] _linkedOriginalPositions;
     private Quaternion[][] _linkedOriginalRotations;
+    private Vector3[] _springOriginalPositions;
 
     public bool IsInteracting => isInteracting;
     public bool IsActive => isInteracting;
@@ -88,8 +99,23 @@ public class PumpController : MonoBehaviour, IInteractable
 
         CacheOriginalTransforms();
 
+        CacheSpringPositions();
+
         if (positionText != null)
             positionText.gameObject.SetActive(false);
+    }
+
+    private void CacheSpringPositions()
+    {
+        if (spring == null || spring.objects == null || spring.objects.Length == 0) return;
+
+        _springOriginalPositions = new Vector3[spring.objects.Length];
+
+        for (int i = 0; i < spring.objects.Length; i++)
+        {
+            if (spring.objects[i] != null)
+                _springOriginalPositions[i] = spring.objects[i].localPosition;
+        }
     }
 
     private void CacheOriginalTransforms()
@@ -173,11 +199,15 @@ public class PumpController : MonoBehaviour, IInteractable
             for (int i = 0; i < legs.Length; i++)
                 SetLegLerp(i, t);
 
+            SetSpringLerp(t);
+
             yield return null;
         }
 
         for (int i = 0; i < legs.Length; i++)
             SetLegTarget(i);
+
+        SetSpringCompressed();
 
         IncreasePressure();
 
@@ -193,11 +223,15 @@ public class PumpController : MonoBehaviour, IInteractable
             for (int i = 0; i < legs.Length; i++)
                 SetLegLerp(i, 1f - t);
 
+            SetSpringLerp(1f - t);
+
             yield return null;
         }
 
         for (int i = 0; i < legs.Length; i++)
             RestoreLeg(i);
+
+        RestoreSpring();
 
         isPumping = false;
         UpdateVisualFeedback(false);
@@ -283,6 +317,45 @@ public class PumpController : MonoBehaviour, IInteractable
             if (legs[index].linkedObjects[j] == null) continue;
             legs[index].linkedObjects[j].localPosition = _linkedOriginalPositions[index][j];
             legs[index].linkedObjects[j].localRotation = _linkedOriginalRotations[index][j];
+        }
+    }
+
+    private void SetSpringLerp(float t)
+    {
+        if (spring == null || spring.pressedLocalPositions == null || _springOriginalPositions == null)
+            return;
+
+        for (int i = 0; i < spring.objects.Length && i < spring.pressedLocalPositions.Length; i++)
+        {
+            if (spring.objects[i] == null) continue;
+
+            spring.objects[i].localPosition = Vector3.Lerp(
+                _springOriginalPositions[i], spring.pressedLocalPositions[i], t);
+        }
+    }
+
+    private void SetSpringCompressed()
+    {
+        if (spring == null || spring.pressedLocalPositions == null || _springOriginalPositions == null)
+            return;
+
+        for (int i = 0; i < spring.objects.Length && i < spring.pressedLocalPositions.Length; i++)
+        {
+            if (spring.objects[i] == null) continue;
+
+            spring.objects[i].localPosition = spring.pressedLocalPositions[i];
+        }
+    }
+
+    private void RestoreSpring()
+    {
+        if (spring == null || _springOriginalPositions == null) return;
+
+        for (int i = 0; i < spring.objects.Length; i++)
+        {
+            if (spring.objects[i] == null) continue;
+
+            spring.objects[i].localPosition = _springOriginalPositions[i];
         }
     }
 
@@ -377,6 +450,8 @@ public class PumpController : MonoBehaviour, IInteractable
 
             for (int i = 0; i < legs.Length; i++)
                 RestoreLeg(i);
+
+            RestoreSpring();
         }
 
         Cursor.lockState = CursorLockMode.Locked;

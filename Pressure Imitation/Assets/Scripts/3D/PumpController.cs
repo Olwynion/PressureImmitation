@@ -33,6 +33,13 @@ public class PumpController : MonoBehaviour, IInteractable
     [Header("Required References")]
     [SerializeField] private PressureController pressureController;
 
+    [Header("Grab")]
+    [SerializeField] private Transform holdParent;
+    [SerializeField] private Vector3 holdLocalPosition = new Vector3(-0.73f, -1.8f, 4.43f);
+    [SerializeField] private Vector3 holdEulerAngles = new Vector3(17.29f, 249.46f, 54.29f);
+    [SerializeField] private Vector3 holdScale = new Vector3(1f, 1.567f, 1f);
+    [SerializeField] private float grabLerpSpeed = 12f;
+
     [Header("Legs")]
     [SerializeField] private LegData[] legs;
 
@@ -64,11 +71,17 @@ public class PumpController : MonoBehaviour, IInteractable
     private AudioSource audioSource;
     private Coroutine pumpCoroutine;
 
+    private Vector3 _originalPosition;
+    private Quaternion _originalRotation;
+    private Vector3 _originalScale;
+
     private Vector3[] _legOriginalPositions;
     private Quaternion[] _legOriginalRotations;
     private Vector3[][] _linkedOriginalPositions;
     private Quaternion[][] _linkedOriginalRotations;
     private Vector3[] _springOriginalPositions;
+
+    private Vector3 _visualCenterLocal;
 
     public bool IsInteracting => isInteracting;
     public bool IsActive => isInteracting;
@@ -97,12 +110,51 @@ public class PumpController : MonoBehaviour, IInteractable
         if (audioSource == null)
             audioSource = gameObject.AddComponent<AudioSource>();
 
+        CacheVisualCenter();
         CacheOriginalTransforms();
-
         CacheSpringPositions();
 
         if (positionText != null)
             positionText.gameObject.SetActive(false);
+    }
+
+    private void CacheVisualCenter()
+    {
+        MeshRenderer[] allRenderers = GetComponentsInChildren<MeshRenderer>();
+        if (allRenderers.Length == 0)
+        {
+            _visualCenterLocal = Vector3.zero;
+            return;
+        }
+
+        Bounds combinedBounds = allRenderers[0].bounds;
+        for (int i = 1; i < allRenderers.Length; i++)
+            combinedBounds.Encapsulate(allRenderers[i].bounds);
+
+        _visualCenterLocal = transform.InverseTransformPoint(combinedBounds.center);
+    }
+
+    private void LateUpdate()
+    {
+        if (!isInteracting || isPumping)
+            return;
+
+        FollowTarget();
+    }
+
+    private void FollowTarget()
+    {
+        if (holdParent == null)
+            return;
+
+        Vector3 targetPos = holdParent.position + holdParent.rotation * holdLocalPosition;
+        Quaternion targetRot = holdParent.rotation * Quaternion.Euler(holdEulerAngles);
+
+        Vector3 adjustedPos = targetPos - targetRot * Vector3.Scale(holdScale, _visualCenterLocal);
+
+        transform.position = Vector3.Lerp(transform.position, adjustedPos, Time.deltaTime * grabLerpSpeed);
+        transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * grabLerpSpeed);
+        transform.localScale = Vector3.Lerp(transform.localScale, holdScale, Time.deltaTime * grabLerpSpeed);
     }
 
     private void CacheSpringPositions()
@@ -150,11 +202,6 @@ public class PumpController : MonoBehaviour, IInteractable
                 }
             }
         }
-    }
-
-    private void OnValidate()
-    {
-        CacheOriginalTransforms();
     }
 
     private void Update()
@@ -422,24 +469,22 @@ public class PumpController : MonoBehaviour, IInteractable
 
     private void EnterInteractionMode()
     {
-        Debug.Log($"Помпа {gameObject.name}: ВХОД в режим");
+        Debug.Log($"Помпа {gameObject.name}: ВЗЯТЬ в руки");
         isInteracting = true;
 
-        Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = true;
+        _originalPosition = transform.position;
+        _originalRotation = transform.rotation;
+        _originalScale = transform.localScale;
 
         if (positionText != null)
             positionText.gameObject.SetActive(true);
 
         UpdateVisualFeedback(false);
-
-        if (interactionSystem != null)
-            interactionSystem.StartCurrentAction(this);
     }
 
     private void ExitInteractionMode()
     {
-        Debug.Log($"Помпа {gameObject.name}: ВЫХОД из режима");
+        Debug.Log($"Помпа {gameObject.name}: ПОЛОЖИТЬ");
         isInteracting = false;
 
         if (pumpCoroutine != null)
@@ -454,16 +499,14 @@ public class PumpController : MonoBehaviour, IInteractable
             RestoreSpring();
         }
 
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
+        transform.position = _originalPosition;
+        transform.rotation = _originalRotation;
+        transform.localScale = _originalScale;
 
         if (positionText != null)
             positionText.gameObject.SetActive(isHovered || isSelected);
 
         UpdateVisualFeedback(false);
-
-        if (interactionSystem != null)
-            interactionSystem.EndCurrentAction();
     }
 
     public void OnHoverEnter()

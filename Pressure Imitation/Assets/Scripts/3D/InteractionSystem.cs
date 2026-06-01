@@ -56,22 +56,19 @@ public class InteractionSystem : MonoBehaviour
             
             if (top != null)
             {
-                if (currentInteractable != null)
+                if (currentInteractable == top || Input.GetKeyDown(top.GetInteractionKey()))
                 {
-                    if (currentInteractable == top)
-                    {
-                        top.StopInteraction();
-                        EndCurrentAction();
-                    }
-                    else if (!top.BlocksOtherInteraction())
-                    {
-                        currentInteractable.Interact(playerTransform);
-                        StartCurrentAction(currentInteractable);
-                    }
-                    else
-                    {
-                        Debug.Log("[InteractionSystem] Активный объект блокирует другие взаимодействия!");
-                    }
+                    top.StopInteraction();
+                    EndCurrentAction();
+                }
+                else if (currentInteractable != null && !top.BlocksOtherInteraction())
+                {
+                    currentInteractable.Interact(playerTransform);
+                    StartCurrentAction(currentInteractable);
+                }
+                else if (currentInteractable != null)
+                {
+                    Debug.Log("[InteractionSystem] Активный объект блокирует другие взаимодействия!");
                 }
             }
             else if (currentInteractable != null)

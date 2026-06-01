@@ -134,20 +134,19 @@ public class PlayerController : MonoBehaviour
         }
         
         bool isMovementBlocked = _interactionSystem != null && _interactionSystem.IsMovementBlocked();
-        
-        if (isMovementBlocked)
-        {
-            return;
-        }
-        
-        HandleInput();
-        
-        // Камера вращается ТОЛЬКО если курсор заблокирован
+
+        // Камера вращается даже если движение заблокировано
         if (isCursorLocked)
         {
             HandleMouseLook();
         }
-        
+
+        if (isMovementBlocked)
+        {
+            return;
+        }
+
+        HandleInput();
         HandleMovement();
         HandleGravityAndJump();
         ApplyMovement();

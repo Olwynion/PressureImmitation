@@ -28,7 +28,7 @@ namespace IKCSU260.Display
             // Если в будущем нужно будет обернуть вторую строку в теги <size=...>, делать это здесь.
             for (int i = 0; i < lines.Length; i++)
             {
-                result.AppendLine(lines[i]);
+                result.Append(lines[i]).Append('\n');
             }
 
             return result.ToString().TrimEnd('\n', '\r');

@@ -47,6 +47,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Assets\Scripts\UI\SettingsManager.cs" />
+    <Compile Include="Assets\Tests\EditMode\TestDeviceSettings.cs" />
     <Compile Include="Assets\Scripts\UI\MainMenu.cs" />
     <Compile Include="Assets\Scripts\IKCSU260\Input\InputHandler.cs" />
     <Compile Include="Assets\Scripts\IKCSU260\Menu\IKCSU260_MenuSystem.cs" />
@@ -56,18 +57,24 @@
     <Compile Include="Assets\Scripts\Pressure\PressureMeasurement.cs" />
     <Compile Include="Assets\Scripts\3D\PumpController.cs" />
     <Compile Include="Assets\Phoenix3D\P3D_Wallpaper_Carpet_and_CurtainFabric_Materials_Pack\Scripts\MaterialSwithcer.cs" />
+    <Compile Include="Assets\Tests\EditMode\TestPressureMeasurement.cs" />
     <Compile Include="Assets\Phoenix3D\P3D_Wallpaper_Carpet_and_CurtainFabric_Materials_Pack\Scripts\OpenURL.cs" />
     <Compile Include="Assets\Scripts\IKCSU260\MainController\IKCSU260_MainController.cs" />
     <Compile Include="Assets\Scripts\Pressure\PressureDataBridge.cs" />
     <Compile Include="Assets\Scripts\Controllers\ValveController.cs" />
     <Compile Include="Assets\Scripts\Controllers\ValueManager.cs" />
+    <Compile Include="Assets\Tests\EditMode\TestMenuNode.cs" />
     <Compile Include="Assets\Scripts\IKCSU260\TestSensor\TestSensorEmulator.cs" />
     <Compile Include="Assets\Scripts\IKCSU260\Display\DisplayManager.cs" />
     <Compile Include="Assets\Image.cs" />
+    <Compile Include="Assets\Tests\EditMode\TestSettingsManager.cs" />
     <Compile Include="Assets\Scripts\Controllers\FirstPersonCameraController.cs" />
     <Compile Include="Assets\Scripts\3D\InteractionSystem.cs" />
     <Compile Include="Assets\Scripts\3D\UIDebugger.cs" />
     <Compile Include="Assets\Scripts\IKCSU260\Display\DisplayStringUtils.cs" />
+    <Compile Include="Assets\Tests\EditMode\TestDisplayStringUtils.cs" />
+    <Compile Include="Assets\Tests\EditMode\TestCalibrationData.cs" />
+    <Compile Include="Assets\Tests\EditMode\TestCalibrationLogic.cs" />
     <Compile Include="Assets\Scripts\UI\SettingsPanel.cs" />
     <Compile Include="Assets\Scripts\3D\IKSU_UI_Controller.cs" />
     <Compile Include="Assets\Scripts\3D\IInteractable.cs" />
@@ -89,6 +96,7 @@
     <None Include="Assets\TextMesh Pro\Shaders\TMP_SDF-Surface-Mobile.shader" />
     <None Include="Assets\Nice Materials Pack 2\Shaders\Lino.shader" />
     <None Include="Assets\TextMesh Pro\Shaders\SDFFunctions.hlsl" />
+    <None Include="Assets\TestResults_20260602_154959.xml" />
     <None Include="Assets\TextMesh Pro\Shaders\TMP_SDF-Surface.shader" />
     <None Include="Assets\TextMesh Pro\Sprites\EmojiOne Attribution.txt" />
     <None Include="Assets\TextMesh Pro\Shaders\TMP_Bitmap-Custom-Atlas.shader" />

@@ -118,12 +118,16 @@ public class PressureMeasurement : MonoBehaviour
     {
         _rawPressure += pressureInMPa;
         if (_rawPressure < 0) _rawPressure = 0;
+        pressureBuffer.Clear();
+        pressureBuffer.Enqueue(_rawPressure);
     }
 
     public void ReleasePressure(float pressureInMPa)
     {
         _rawPressure -= pressureInMPa;
         if (_rawPressure < 0) _rawPressure = 0;
+        pressureBuffer.Clear();
+        pressureBuffer.Enqueue(_rawPressure);
     }
 
     public bool IsPressureInRange(float min, float max)

@@ -98,10 +98,10 @@ public class PauseMenu : MonoBehaviour
         if (interactionCanvas != null) interactionCanvas.enabled = true;
         if (pausePanel != null) pausePanel.SetActive(false);
         if (settingsPanel != null) settingsPanel.SetActive(false);
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
         Time.timeScale = 1f;
         SetPlayerScriptsEnabled(true);
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
     }
 
     private void SetPlayerScriptsEnabled(bool enable)

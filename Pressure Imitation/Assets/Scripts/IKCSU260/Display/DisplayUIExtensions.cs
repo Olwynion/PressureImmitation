@@ -68,7 +68,9 @@ namespace IKCSU260.Display
                 r.anchorMin = Vector2.right; // (1, 0)
                 r.anchorMax = Vector2.right;
                 r.pivot = Vector2.right;
-                r.anchoredPosition = new Vector2(-12f, 8f);
+                r.anchoredPosition = new Vector2(-106f, 43f);
+                Vector3 pos = r.localPosition;
+                r.localPosition = new Vector3(pos.x, pos.y, 5f);
             }
         }
     }

@@ -66,14 +66,29 @@ public class PauseMenu : MonoBehaviour
     public void Pause()
     {
         isPaused = true;
+
         if (canvas != null) canvas.enabled = true;
         if (interactionCanvas != null) interactionCanvas.enabled = false;
         if (pausePanel != null) pausePanel.SetActive(true);
         if (settingsPanel != null) settingsPanel.SetActive(false);
+
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         Time.timeScale = 0f;
+
+        // Принудительно закрываем ИКСУ-260, если он активен
+        CloseActiveIKSU();
+
         SetPlayerScriptsEnabled(false);
+    }
+
+    private void CloseActiveIKSU()
+    {
+        IKSU_260 iksu = FindObjectOfType<IKSU_260>();
+        if (iksu != null && iksu.IsActive)
+        {
+            iksu.StopInteraction();
+        }
     }
 
     public void Resume()

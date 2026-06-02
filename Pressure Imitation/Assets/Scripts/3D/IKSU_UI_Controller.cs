@@ -7,8 +7,9 @@ public class IKSU_UI_Controller : MonoBehaviour
     
     void Update()
     {
-        KeyCode closeKey = (iksuObject != null) ? iksuObject.GetInteractionKey() : KeyCode.None;
-        if (Input.GetKeyDown(closeKey) || Input.GetKeyDown(KeyCode.Escape))
+        // Закрываем ИКСУ только по клавише G (SettingsManager.iksuKey)
+        // Escape обрабатывается PauseMenu
+        if (Input.GetKeyDown(SettingsManager.iksuKey))
         {
             CloseIKSU();
         }

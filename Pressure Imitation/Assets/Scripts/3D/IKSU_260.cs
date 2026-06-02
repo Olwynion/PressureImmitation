@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 public class IKSU_260 : MonoBehaviour, IInteractable
 {
@@ -129,6 +130,9 @@ public class IKSU_260 : MonoBehaviour, IInteractable
 
         if (iksuUI != null)
             iksuUI.SetActive(true);
+
+        if (EventSystem.current != null)
+            EventSystem.current.SetSelectedGameObject(null);
 
         foreach (Collider c in _allColliders)
             c.enabled = false;

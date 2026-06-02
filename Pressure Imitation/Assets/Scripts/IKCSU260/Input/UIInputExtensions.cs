@@ -1,5 +1,6 @@
 ﻿using System;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace IKCSU260.Input
@@ -19,6 +20,9 @@ namespace IKCSU260.Input
                     sound.Play();
             
                 action?.Invoke();
+
+                if (EventSystem.current != null)
+                    EventSystem.current.SetSelectedGameObject(null);
             });
         }
 
@@ -43,6 +47,9 @@ namespace IKCSU260.Input
                         sound.Play();
                 
                     action?.Invoke(index);
+
+                    if (EventSystem.current != null)
+                        EventSystem.current.SetSelectedGameObject(null);
                 });
             }
         }

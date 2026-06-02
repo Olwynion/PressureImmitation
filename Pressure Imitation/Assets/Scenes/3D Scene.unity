@@ -27485,7 +27485,7 @@ Light:
   serializedVersion: 11
   m_Type: 1
   m_Color: {r: 1, g: 1, b: 1, a: 1}
-  m_Intensity: 0.5
+  m_Intensity: 0.3
   m_Range: 8
   m_SpotAngle: 60
   m_InnerSpotAngle: 21.80208
@@ -32065,8 +32065,8 @@ MonoBehaviour:
   outline: {fileID: 0}
   blocksOtherInteraction: 0
   holdParent: {fileID: 1989629802}
-  holdLocalPosition: {x: -1, y: 0, z: 3}
-  holdEulerAngles: {x: 0, y: 270, z: 0}
+  holdLocalPosition: {x: -2.97, y: -0.59, z: 3.55}
+  holdEulerAngles: {x: 0, y: 263, z: 0}
   holdScale: {x: 0.3608, y: 0.3608, z: 0.3608}
   grabLerpSpeed: 12
 --- !u!65 &919132148210059673

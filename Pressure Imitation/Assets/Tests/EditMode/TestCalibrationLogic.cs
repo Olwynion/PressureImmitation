@@ -107,4 +107,28 @@ public class TestCalibrationLogic
         _ms.SetCalibrationValue(1f, 1.1f);
         Assert.AreEqual(0, _ms.GetCalibrationData().calibrationPoints.Count);
     }
-}
+    [TestCase(0.6f)]
+    [TestCase(6f)]
+    public void Error_UsesActualSpan(float span)
+    {
+        var data = _ms.GetCalibrationData();
+        data.lowerLimit = 0f;
+        data.upperLimit = span;
+        _ms.StartCalibrationProcess();
+        foreach (var point in data.calibrationPoints) point.forwardCompleted = true;
+        data.currentCalibrationStep = 3;
+        _ms.SetCalibrationValue(span / 2f, span * 0.51f);
+        Assert.AreEqual(1f, data.calibrationPoints[3].relativeError, 0.0001f);
+    }
+
+    [TestCase(0f)]
+    [TestCase(-1f)]
+    public void InvalidRange_DoesNotStart(float upper)
+    {
+        var data = _ms.GetCalibrationData();
+        data.lowerLimit = 0f;
+        data.upperLimit = upper;
+        _ms.StartCalibrationProcess();
+        Assert.IsFalse(data.isCalibrationActive);
+        Assert.IsEmpty(data.calibrationPoints);
+    }}

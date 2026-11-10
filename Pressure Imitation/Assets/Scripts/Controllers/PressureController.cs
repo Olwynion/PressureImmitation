@@ -214,8 +214,9 @@ public class PressureController : MonoBehaviour
 
     public void ResetPressure()
     {
-        currentNumber = 0f;
-        targetNumber = 0f;
+        isAnimating = false;
+        currentNumber = minValue;
+        targetNumber = minValue;
         lastPumpTime = Time.time;
         UpdateText();
     }
@@ -230,6 +231,7 @@ public class PressureController : MonoBehaviour
     
     public void SetPressureDirectly(float pressure)
     {
+        isAnimating = false;
         currentNumber = Mathf.Clamp(pressure, minValue, maxValue);
         targetNumber = currentNumber;
         UpdateText();

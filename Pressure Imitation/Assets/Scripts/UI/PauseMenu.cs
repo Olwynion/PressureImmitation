@@ -8,6 +8,7 @@ public class PauseMenu : MonoBehaviour
     [SerializeField] private GameObject settingsPanel;
     [SerializeField] private KeyCode pauseKey = KeyCode.Escape;
 
+    private ThreeD.InstrumentInspection _inspection;
     private bool isPaused = false;
     private Canvas canvas;
     private Canvas interactionCanvas;
@@ -17,6 +18,7 @@ public class PauseMenu : MonoBehaviour
 
     private void Start()
     {
+        _inspection = FindObjectOfType<ThreeD.InstrumentInspection>();
         canvas = GetComponent<Canvas>();
         if (canvas != null) canvas.enabled = false;
 
@@ -49,6 +51,7 @@ public class PauseMenu : MonoBehaviour
     {
         if (Input.GetKeyDown(pauseKey))
         {
+            if (_inspection != null && _inspection.IsInspecting) { _inspection.EndInspection(); return; }
             if (isPaused)
             {
                 if (settingsPanel != null && settingsPanel.activeSelf)
@@ -65,6 +68,7 @@ public class PauseMenu : MonoBehaviour
 
     public void Pause()
     {
+        if (_inspection != null) _inspection.EndInspection();
         isPaused = true;
 
         if (canvas != null) canvas.enabled = true;
@@ -78,6 +82,9 @@ public class PauseMenu : MonoBehaviour
 
         // Принудительно закрываем ИКСУ-260, если он активен
         CloseActiveIKSU();
+        if (_playerController != null) _playerController.ForceCursorLock(false);
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
 
         SetPlayerScriptsEnabled(false);
     }

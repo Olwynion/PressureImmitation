@@ -19,7 +19,7 @@ namespace IKCSU260.Menu
         private MenuNode rootNode;
         private MenuNode currentNode;
         private int menuScrollOffset = 0;
-        private const int MAX_VISIBLE_ITEMS = 4;
+        private const int MAX_VISIBLE_ITEMS = 3;
 
         // Results View State
         private bool isInResultsMode = false;
@@ -304,6 +304,7 @@ namespace IKCSU260.Menu
             {
                 currentNode = currentNode.parent;
                 menuScrollOffset = 0;
+                AdjustMenuScroll(GetCurrentSelectedIndex());
                 return true;
             }
 
@@ -318,6 +319,7 @@ namespace IKCSU260.Menu
         public void ResetToMainMenu()
         {
             currentNode = rootNode;
+            if (currentNode != null) currentNode.selectedChild = currentNode.firstChild;
             ExitResultsMode();
             menuScrollOffset = 0;
         }
@@ -427,6 +429,8 @@ namespace IKCSU260.Menu
         #region Calibration Logic
         public void StartCalibrationProcess()
         {
+            float span = calibrationData.upperLimit - calibrationData.lowerLimit;
+            if (span <= 0f || float.IsNaN(span) || float.IsInfinity(span)) return;
             calibrationData.ResetCalibration();
             
             // Генерация точек (упрощено: 7 точек включая границы)
@@ -447,7 +451,8 @@ namespace IKCSU260.Menu
                 calibrationData.currentCalibrationStep >= calibrationData.calibrationPoints.Count) return;
 
             var pt = calibrationData.calibrationPoints[calibrationData.currentCalibrationStep];
-            float range = Mathf.Max(calibrationData.upperLimit - calibrationData.lowerLimit, 1f);
+            float range = calibrationData.upperLimit - calibrationData.lowerLimit;
+            if (range <= 0f || float.IsNaN(range) || float.IsInfinity(range)) return;
 
             if (!pt.forwardCompleted)
             {
@@ -516,14 +521,14 @@ namespace IKCSU260.Menu
                 calibrationData.calibrationPoints.Count == 0)
             {
                 resultPages.Add("Нет результатов\nповерки");
-                resultPages.Add("                 \n\n\n\n");
+
                 resultPages.Add("Запустите поверку\nи выполните все\nточки калибровки");
                 return;
             }
 
             // Page 1: Header
             var sb1 = new StringBuilder();
-            sb1.AppendLine("ПРОТОКОЛ ПОВЕРКИ 1/4");
+            sb1.AppendLine("ПРОТОКОЛ ПОВЕРКИ");
             sb1.AppendLine($"Датчик: {calibrationData.testSensorType}");
             sb1.AppendLine($"Диапаз: {calibrationData.lowerLimit:0.##}..{calibrationData.upperLimit:0.##} {calibrationData.testSensorUnit}");
             sb1.AppendLine($"Выход:  {calibrationData.outputSignal}");
@@ -532,41 +537,21 @@ namespace IKCSU260.Menu
             // Helper for table rows
             float span = Mathf.Max(Mathf.Abs(calibrationData.upperLimit - calibrationData.lowerLimit), 1f);
             
-            // Page 2: Forward
-            var sb2 = new StringBuilder();
-            sb2.AppendLine("[ПРЯМОЙ ХОД] 2/4");
-            sb2.AppendLine("Зад   Этал  Тест  Погр%");
-            sb2.AppendLine("-----------------------");
+            // На физическом LCD каждая точка занимает собственную читаемую страницу.
             foreach (var p in calibrationData.calibrationPoints)
             {
-                if (p.forwardCompleted)
-                {
-                    float gamma = p.forwardError / span * 100f;
-                    sb2.AppendLine($"{p.targetPressure,4:F1} {p.referenceValueForward,5:F2} {p.testValueForward,5:F2} {gamma,5:F2}");
-                }
+                if (!p.forwardCompleted) continue;
+                float gamma = p.forwardError / span * 100f;
+                resultPages.Add($"[ПРЯМОЙ ХОД]\nЗад: {p.targetPressure:F1}\nЭт: {p.referenceValueForward:F2}\nПД: {p.testValueForward:F2}\nПогр: {gamma:F2}%");
             }
-            resultPages.Add(sb2.ToString());
-
-            // Page 3: Backward
             bool hasBackward = calibrationData.calibrationPoints.Exists(p => p.backwardCompleted);
-            if (hasBackward)
+            for (int i = calibrationData.calibrationPoints.Count - 1; i >= 0; i--)
             {
-                var sb3 = new StringBuilder();
-                sb3.AppendLine("[ОБРАТНЫЙ ХОД] 3/4");
-                sb3.AppendLine("Зад   Этал  Тест  Погр%");
-                sb3.AppendLine("-----------------------");
-                for (int i = calibrationData.calibrationPoints.Count - 1; i >= 0; i--)
-                {
-                    var p = calibrationData.calibrationPoints[i];
-                    if (p.backwardCompleted)
-                    {
-                        float gamma = p.backwardError / span * 100f;
-                        sb3.AppendLine($"{p.targetPressure,4:F1} {p.referenceValueBackward,5:F2} {p.testValueBackward,5:F2} {gamma,5:F2}");
-                    }
-                }
-                resultPages.Add(sb3.ToString());
+                var p = calibrationData.calibrationPoints[i];
+                if (!p.backwardCompleted) continue;
+                float gamma = p.backwardError / span * 100f;
+                resultPages.Add($"[ОБРАТНЫЙ ХОД]\nЗад: {p.targetPressure:F1}\nЭт: {p.referenceValueBackward:F2}\nПД: {p.testValueBackward:F2}\nПогр: {gamma:F2}%");
             }
-
             // Page 4: Final
             float maxGamma = 0f;
             foreach (var p in calibrationData.calibrationPoints)
@@ -577,7 +562,7 @@ namespace IKCSU260.Menu
             maxGamma = maxGamma / span * 100f;
             
             var sbFinal = new StringBuilder();
-            sbFinal.AppendLine(hasBackward ? "[ИТОГ] 4/4" : "[ИТОГ] 3/3");
+            sbFinal.AppendLine("[ИТОГ]");
             sbFinal.AppendLine($"Макс.Погр:  {maxGamma:F2}%");
             sbFinal.AppendLine($"Класс точн: {defaultAccuracyClass:F1}");
             sbFinal.AppendLine("-----------------------");
@@ -713,3 +698,6 @@ namespace IKCSU260.Menu
         #endregion
     }
 }
+
+
+

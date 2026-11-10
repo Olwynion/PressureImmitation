@@ -34,6 +34,9 @@ public class ValveController : MonoBehaviour, IInteractable
     private bool isInteracting = false;
     private bool isHovered = false;
     private bool isSelected = false;
+    private int _displayedPosition = -1;
+    private Quaternion _initialHandleRotation;
+    private float _promptTimer;
     
     public float ValvePosition => valvePosition;
     public bool IsPipeValve => isPipeValve;
@@ -53,6 +56,8 @@ public class ValveController : MonoBehaviour, IInteractable
         if (outline == null)
             outline = gameObject.AddComponent<Outline>();
 
+        if (valveHandle != null)
+            _initialHandleRotation = valveHandle.localRotation * Quaternion.Inverse(Quaternion.Euler(currentRotationAngle, 0f, 0f));
         UpdateVisuals();
     }
     
@@ -61,7 +66,8 @@ public class ValveController : MonoBehaviour, IInteractable
         if (isInteracting)
         {
             HandleRotationInput();
-            UpdatePrompt();
+            _promptTimer -= Time.deltaTime;
+            if (_promptTimer <= 0f) { UpdatePrompt(); _promptTimer = 0.1f; }
         }
 
         UpdateVisuals();
@@ -130,7 +136,7 @@ public class ValveController : MonoBehaviour, IInteractable
         UpdateVisualFeedback();
         
         if (interactionSystem != null)
-            interactionSystem.EndCurrentAction();
+            interactionSystem.EndAction(this);
         
         Debug.Log($"Вентиль {gameObject.name}: выход из режима");
     }
@@ -187,13 +193,19 @@ public class ValveController : MonoBehaviour, IInteractable
         {
             float targetAngle = Mathf.Lerp(0f, -360f, valvePosition / 100f);
             currentRotationAngle = Mathf.Lerp(currentRotationAngle, targetAngle, Time.deltaTime * 5f);
-            valveHandle.localRotation = Quaternion.Euler(currentRotationAngle, 0f, 0f);
+            valveHandle.localRotation = _initialHandleRotation * Quaternion.Euler(currentRotationAngle, 0f, 0f);
         }
         
         if (positionText != null)
         {
-            positionText.text = Mathf.RoundToInt(valvePosition).ToString();
-            positionText.gameObject.SetActive(isHovered || isInteracting || isSelected);
+            int position = Mathf.RoundToInt(valvePosition);
+            if (position != _displayedPosition)
+            {
+                _displayedPosition = position;
+                positionText.text = position.ToString();
+            }
+            bool visible = isHovered || isInteracting || isSelected;
+            if (positionText.gameObject.activeSelf != visible) positionText.gameObject.SetActive(visible);
         }
     }
     

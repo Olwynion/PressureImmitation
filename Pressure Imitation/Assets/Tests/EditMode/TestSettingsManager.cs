@@ -3,10 +3,32 @@ using UnityEngine;
 
 public class TestSettingsManager
 {
+    private readonly string[] _keys = { "MouseSensitivity", "SoundVolume", "InteractKey", "PumpKey", "IKSUKey", "ValveRotateLeft", "ValveRotateRight" };
+    private readonly bool[] _existed = new bool[7];
+    private readonly float[] _values = new float[7];
+
+    [TearDown]
+    public void RestorePreferences()
+    {
+        for (int i = 0; i < _keys.Length; i++)
+        {
+            if (!_existed[i]) PlayerPrefs.DeleteKey(_keys[i]);
+            else if (i < 2) PlayerPrefs.SetFloat(_keys[i], _values[i]);
+            else PlayerPrefs.SetInt(_keys[i], (int)_values[i]);
+        }
+        PlayerPrefs.Save();
+        SettingsManager.Load();
+    }
+
     [SetUp]
     public void Setup()
     {
-        PlayerPrefs.DeleteAll();
+        for (int i = 0; i < _keys.Length; i++)
+        {
+            _existed[i] = PlayerPrefs.HasKey(_keys[i]);
+            _values[i] = i < 2 ? PlayerPrefs.GetFloat(_keys[i]) : PlayerPrefs.GetInt(_keys[i]);
+            PlayerPrefs.DeleteKey(_keys[i]);
+        }
         SettingsManager.ResetToDefaults();
     }
 

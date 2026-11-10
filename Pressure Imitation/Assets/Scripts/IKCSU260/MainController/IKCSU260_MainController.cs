@@ -83,6 +83,7 @@ namespace IKCSU260.MainController
         #region Initialization
         private void InitializeSystems()
         {
+            if (pressureBridge == null) pressureBridge = FindObjectOfType<PressureDataBridge>();
             displayManager.Initialize();
             menuSystem.Initialize();
             inputHandler.Initialize();
@@ -142,7 +143,7 @@ namespace IKCSU260.MainController
             }
             if (pressureBridge != null)
             {
-                pressureBridge.UpdatePressure();
+                // Мост обновляется контроллером давления один раз за кадр.
             }
         }
 
@@ -328,8 +329,7 @@ namespace IKCSU260.MainController
             var pt = calData.calibrationPoints[stepIndex];
 
             float rawPressure = pressureMeasurement.CurrentPressure;
-            float cleanPressureInTestUnits = pressureMeasurement.ConvertPressure(
-                rawPressure, pressureMeasurement.BaseUnit, calData.testSensorUnit);
+            float cleanPressureInTestUnits = pressureBridge != null && pressureBridge.HasSample ? pressureBridge.ReferencePressure : pressureMeasurement.ConvertPressure(rawPressure, pressureMeasurement.BaseUnit, calData.testSensorUnit);
 
             UpdateSimulatedCurrent(calData, cleanPressureInTestUnits, pt);
 
@@ -342,7 +342,7 @@ namespace IKCSU260.MainController
                 pt.targetPressure, calData.testSensorUnit, calData.refSensorUnit);
             
             float pSpan = calData.upperLimit - calData.lowerLimit;
-            float k = Mathf.Clamp01((_cachedSimulatedCurrent - 4f) / 16f);
+            float k = (_cachedSimulatedCurrent - 4f) / 16f;
             float pMeas = calData.lowerLimit + pSpan * k;
 
             float absErr = Mathf.Abs(pMeas - cleanPressureInTestUnits);
@@ -367,20 +367,8 @@ namespace IKCSU260.MainController
             float cleanPressure, 
             MenuSystem.CalibrationPoint pt)
         {
-            _displayUpdateTimer += Time.deltaTime;
-            if (_displayUpdateTimer >= DISPLAY_UPDATE_INTERVAL)
-            {
-                _displayUpdateTimer = 0f;
-                bool isForward = !pt.forwardCompleted;
-                float dirtyPressure = testSensorEmulator.GetTestSensorReading(
-                    cleanPressure, calData.testSensorUnit, isForward);
-                
-                float pSpan = calData.upperLimit - calData.lowerLimit;
-                if (pSpan < 0.0001f) pSpan = 1f;
-
-                float k_emu = Mathf.Clamp01((dirtyPressure - calData.lowerLimit) / pSpan);
-                _cachedSimulatedCurrent = 4f + (16f * k_emu);
-            }
+            if (pressureBridge != null && pressureBridge.HasSample)
+                _cachedSimulatedCurrent = pressureBridge.CurrentCurrent;
             pressureMeasurement.CurrentCurrent = _cachedSimulatedCurrent;
         }
         #endregion
@@ -389,6 +377,7 @@ namespace IKCSU260.MainController
         private void TogglePower()
         {
             isPowerOn = !isPowerOn;
+            displayManager.SetPowerState(isPowerOn);
             if (isPowerOn)
             {
                 currentState = AppState.MainMenu;
@@ -824,6 +813,11 @@ namespace IKCSU260.MainController
                 var calData = menuSystem.GetCalibrationData();
                 if (editingUpperLimit)
                 {
+                    if (value <= calData.lowerLimit || float.IsNaN(value) || float.IsInfinity(value))
+                    {
+                        displayManager.UpdateStatus("Верхний предел должен быть больше нижнего");
+                        return;
+                    }
                     calData.upperLimit = value;
                     UpdateCalibrationPointsForNewRange(calData.lowerLimit, value);
                     currentState = AppState.Calibration;
@@ -863,6 +857,9 @@ namespace IKCSU260.MainController
 
         private void StartCalibrationProcess()
         {
+            var limits = menuSystem.GetCalibrationData();
+            float span = limits.upperLimit - limits.lowerLimit;
+            if (span <= 0f || float.IsNaN(span) || float.IsInfinity(span)) return;
             currentState = AppState.CalibrationProcess;
             var calData = menuSystem.GetCalibrationData();
             
@@ -883,12 +880,9 @@ namespace IKCSU260.MainController
             if (calData == null || !calData.isCalibrationActive) return;
             if (calData.currentCalibrationStep >= calData.calibrationPoints.Count) return;
 
-            float rawPressure = pressureMeasurement.CurrentPressure;
-            float refVal = pressureMeasurement.ConvertPressure(rawPressure, pressureMeasurement.BaseUnit, calData.testSensorUnit);
-            
-            bool isForward = !calData.calibrationPoints[calData.currentCalibrationStep].forwardCompleted;
-            float testVal = testSensorEmulator.GetTestSensorReading(refVal, calData.testSensorUnit, isForward);
-
+            if (pressureBridge == null || !pressureBridge.HasSample) return;
+            float refVal = pressureBridge.ReferencePressure;
+            float testVal = pressureBridge.SensorPressure;
             menuSystem.SetCalibrationValue(refVal, testVal);
             UpdateCalibrationDisplay();
         }

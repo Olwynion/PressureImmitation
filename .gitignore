@@ -1,0 +1,31 @@
+# Unity-generated folders
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Bb]uild/
+[Bb]uilds/
+MemoryCaptures/
+Recordings/
+
+# Generated IDE files
+.vs/
+.idea/
+*.csproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.opendb
+*.VC.db
+
+# Local editor bridge and test output
+unity-mcp-server/
+**/Assets/TestResults*.xml
+**/Assets/TestResults*.xml.meta
+
+# Office lock files
+~$*

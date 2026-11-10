@@ -13,6 +13,10 @@ namespace Pressure
         [SerializeField] private float updateInterval = 0.1f;
 
         private float updateTimer = 0f;
+        private IKCSU260.Menu.MenuSystem _menuSystem;
+        public float SensorPressure { get; private set; }
+        public float ReferencePressure { get; private set; }
+        public bool HasSample { get; private set; }
 
         // То, что читает MainController
         public float CurrentPressureMPa { get; private set; } // эталон в МПа
@@ -20,6 +24,7 @@ namespace Pressure
 
         private void Start()
         {
+            _menuSystem = FindObjectOfType<IKCSU260.Menu.MenuSystem>();
             if (pressureController == null)
                 pressureController = FindObjectOfType<PressureController>();
 
@@ -47,20 +52,17 @@ namespace Pressure
                 // 2) Поверяемый датчик -> давление ПД и ток
                 if (testSensorEmulator != null)
                 {
-                    // Эталон в единицах ПД (пусть ПД калибруется в кгс/см²)
-                    float refKgf = pressureMeasurement.ConvertPressure(
-                        pressureInMPa, "МПа", "кгс/см²");
-
-                    // Эмулятор даёт давление ПД (с ошибками, гистерезисом и шумом)
-                    float pdPressure = testSensorEmulator.GetTestSensorReading(
-                        refKgf,
-                        "кгс/см²",
-                        true   // прямой ход; на обратном можно передавать false
-                    );
-
-                    // Линейная характеристика: 0–6 кгс/см² -> 4–20 мА
-                    float k = Mathf.InverseLerp(0f, 6f, pdPressure);
-                    CurrentCurrent = 4f + 16f * Mathf.Clamp01(k);
+                    var data = _menuSystem != null ? _menuSystem.GetCalibrationData() : null;
+                    if (data == null || data.upperLimit <= data.lowerLimit) return;
+                    ReferencePressure = pressureMeasurement.ConvertPressure(pressureInMPa, "МПа", data.testSensorUnit);
+                    bool forward = !data.isCalibrationActive || data.currentCalibrationStep < 0 ||
+                        data.currentCalibrationStep >= data.calibrationPoints.Count ||
+                        !data.calibrationPoints[data.currentCalibrationStep].forwardCompleted;
+                    SensorPressure = testSensorEmulator.GetTestSensorReading(ReferencePressure, data.testSensorUnit, forward);
+                    float k = (SensorPressure - data.lowerLimit) / (data.upperLimit - data.lowerLimit);
+                    CurrentCurrent = 4f + 16f * k;
+                    pressureMeasurement.CurrentCurrent = CurrentCurrent;
+                    HasSample = true;
                 }
                 else
                 {

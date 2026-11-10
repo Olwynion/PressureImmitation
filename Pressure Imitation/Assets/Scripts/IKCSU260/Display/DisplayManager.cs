@@ -15,6 +15,8 @@ namespace IKCSU260.Display
         [SerializeField] private TextMeshProUGUI timeDisplay;
         [SerializeField] private TextMeshProUGUI indicatorText;
 
+        [SerializeField] private IKSULcdPresentation presentation;
+
         [Header("Настройки дисплея")]
         [SerializeField] private Color textColor = Color.blue;
         [SerializeField] private int menuFontSize = 18;
@@ -23,7 +25,7 @@ namespace IKCSU260.Display
         [SerializeField] private int measurementValueFontSize = 40;
     
         // Приватные настройки
-        private const int SmallFontSize = 12;
+        private const int SmallFontSize = 18;
         private const int MinAutoFontSize = 10;
     
         // Состояние
@@ -40,8 +42,9 @@ namespace IKCSU260.Display
             timeDisplay.SetupStyle(SmallFontSize, GetCurrentColor(), TextAlignmentOptions.TopLeft);
         
             // Настройка индикатора со специфичными якорями
-            indicatorText.ConfigureCustomAnchors();
+            // Якоря задаются разметкой дисплея модели.
             indicatorText.SetupStyle(SmallFontSize, GetCurrentColor(), TextAlignmentOptions.BottomRight);
+            if (presentation != null) presentation.Initialize();
         }
 
         public void DisplayText(string text, bool isMeasurement = false, bool isMenu = false)
@@ -59,6 +62,9 @@ namespace IKCSU260.Display
                 displayText.text = DisplayStringUtils.Clean(text);
             }
 
+            displayText.fontSizeMax = isMeasurement ? measurementValueFontSize : menuFontSize;
+            displayText.fontSizeMin = MinAutoFontSize;
+            if (presentation != null) presentation.Present(displayText.text, isMeasurement, isMenu, GetCurrentColor());
             displayText.ForceMeshUpdate();
         }
 
@@ -74,7 +80,7 @@ namespace IKCSU260.Display
                 align: TextAlignmentOptions.Center,
                 margin: new Vector4(10, 10, 10, 10),
                 wordWrap: true,
-                autoSize: false
+                autoSize: true
             );
         
             // Доп. коррекция выравнивания
@@ -101,7 +107,7 @@ namespace IKCSU260.Display
                     align: TextAlignmentOptions.Center,
                     margin: new Vector4(8, 12, 8, 12),
                     wordWrap: false,
-                    autoSize: false
+                    autoSize: true
                 );
             }
             else
@@ -122,8 +128,8 @@ namespace IKCSU260.Display
 
         // --- ОБНОВЛЕНИЕ UI ---
 
-        public void SetIndicatorText(string text) => indicatorText.SetTextSafe(text);
-        public void UpdateStatus(string status) => statusLine.SetTextSafe(status);
+        public void SetIndicatorText(string text) => indicatorText.SetTextSafe(presentation == null ? text : (text ?? "").Replace('▲', '↑').Replace('▼', '↓'));
+        public void UpdateStatus(string status) => statusLine.SetTextSafe(presentation != null && status == "Поверка активна" && !string.IsNullOrEmpty(presentation.CalibrationStatus) ? presentation.CalibrationStatus : status);
         public void UpdateTime(string time) => timeDisplay.SetTextSafe(time);
         public void UpdateBattery(string batteryIcon) => batteryIndicator.SetTextSafe(batteryIcon);
     
@@ -133,10 +139,13 @@ namespace IKCSU260.Display
             statusLine.SetTextSafe("");
         }
 
+        public void SetPowerState(bool isOn) { if (presentation != null) presentation.SetPower(isOn); }
+
         public void SetBacklight(bool isOn)
         {
             if (displayText == null) return;
         
+            if (presentation != null) presentation.SetBacklight(isOn);
             Color baseCol = textColor;
             baseCol.a = currentAlpha;
             // 0.5f - коэффициент затемнения при выключенной подсветке
@@ -170,6 +179,7 @@ namespace IKCSU260.Display
 
         public void FlashDisplay(float duration = 0.2f)
         {
+            if (presentation != null) { presentation.Flash(duration); return; }
             if (gameObject.activeInHierarchy) 
                 StartCoroutine(FlashRoutine(duration));
         }
@@ -182,3 +192,8 @@ namespace IKCSU260.Display
         }
     }
 }
+
+
+
+
+

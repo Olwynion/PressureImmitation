@@ -11,3 +11,4 @@ public interface IInteractable
     bool BlocksOtherInteraction();
     bool IsActive { get; } // Добавляем свойство для проверки активности
 }
+

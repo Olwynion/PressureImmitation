@@ -74,6 +74,8 @@ public class PumpController : MonoBehaviour, IInteractable
     private Vector3[] _springOriginalPositions;
 
     private Vector3 _visualCenterLocal;
+    private Bounds _visualBounds;
+    private Camera _holdCamera;
 
     public static bool IsPumpingAnimation { get; private set; }
 
@@ -110,23 +112,26 @@ public class PumpController : MonoBehaviour, IInteractable
 
     private void CacheVisualCenter()
     {
-        MeshRenderer[] allRenderers = GetComponentsInChildren<MeshRenderer>();
-        if (allRenderers.Length == 0)
+        _holdCamera = holdParent != null ? holdParent.GetComponent<Camera>() : null;
+        bool found = false;
+        foreach (var filter in GetComponentsInChildren<MeshFilter>())
         {
-            _visualCenterLocal = Vector3.zero;
-            return;
+            if (filter.sharedMesh == null || !filter.TryGetComponent<Renderer>(out var renderer) || !renderer.enabled) continue;
+            var bounds = filter.sharedMesh.bounds;
+            var matrix = transform.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+            for (int i = 0; i < 8; i++)
+            {
+                var sign = new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1);
+                var point = matrix.MultiplyPoint3x4(bounds.center + Vector3.Scale(bounds.extents, sign));
+                if (!found) { _visualBounds = new Bounds(point, Vector3.zero); found = true; }
+                else _visualBounds.Encapsulate(point);
+            }
         }
-
-        Bounds combinedBounds = allRenderers[0].bounds;
-        for (int i = 1; i < allRenderers.Length; i++)
-            combinedBounds.Encapsulate(allRenderers[i].bounds);
-
-        _visualCenterLocal = transform.InverseTransformPoint(combinedBounds.center);
+        _visualCenterLocal = found ? _visualBounds.center : Vector3.zero;
     }
-
     private void LateUpdate()
     {
-        if (!isInteracting || isPumping)
+        if (!isInteracting)
             return;
 
         FollowTarget();
@@ -139,6 +144,17 @@ public class PumpController : MonoBehaviour, IInteractable
 
         Vector3 targetPos = holdParent.position + holdParent.rotation * holdLocalPosition;
         Quaternion targetRot = holdParent.rotation * Quaternion.Euler(holdEulerAngles);
+        if (_holdCamera != null)
+        {
+            // Помпа справа; весь корпус и рукоятки остаются внутри кадра.
+            var offset = new Vector2(0.30f, -0.04f);
+            float distance = Mathf.Max(holdLocalPosition.z, IKSU_260.RequiredHoldDistance(_visualBounds, holdScale,
+                Quaternion.Inverse(_holdCamera.transform.rotation) * targetRot, _holdCamera.fieldOfView, _holdCamera.aspect, 0.84f, offset));
+            float halfHeight = distance * Mathf.Tan(_holdCamera.fieldOfView * Mathf.Deg2Rad * 0.5f);
+            targetPos = _holdCamera.transform.position + _holdCamera.transform.forward * distance
+                + _holdCamera.transform.right * (offset.x * halfHeight * _holdCamera.aspect)
+                + _holdCamera.transform.up * (offset.y * halfHeight);
+        }
 
         Vector3 adjustedPos = targetPos - targetRot * Vector3.Scale(holdScale, _visualCenterLocal);
 
@@ -250,7 +266,7 @@ public class PumpController : MonoBehaviour, IInteractable
         IncreasePressure();
 
         if (pumpSound != null)
-            audioSource.PlayOneShot(pumpSound, SettingsManager.soundVolume);
+            audioSource.PlayOneShot(pumpSound);
 
         elapsed = 0f;
         while (elapsed < pumpSpeed / 2)
@@ -535,3 +551,5 @@ public class PumpController : MonoBehaviour, IInteractable
         return $"{interactionPrompt} ({SettingsManager.interactKey}) - качает давление";
     }
 }
+
+

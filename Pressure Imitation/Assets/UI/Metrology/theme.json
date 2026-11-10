@@ -1,0 +1,28 @@
+{
+  "name": "Metrology Lab UI",
+  "version": 1,
+  "colors": {
+    "background": "#0E151A",
+    "panel": "#182129EB",
+    "panelRaised": "#26333DF5",
+    "primaryBlue": "#4F91BA",
+    "primaryBlueHover": "#69AED8",
+    "textPrimary": "#F1F5F7",
+    "textSecondary": "#A9B7C0",
+    "success": "#66B896",
+    "warning": "#D7A84D",
+    "error": "#D96B68",
+    "divider": "#6F8797",
+    "lcdBackground": "#ACBD90",
+    "lcdPixel": "#26352D"
+  },
+  "spacing": {"xs": 4, "sm": 8, "md": 16, "lg": 24, "xl": 32},
+  "radii": {"control": 4, "panel": 8},
+  "motionMs": {"press": 80, "hover": 120, "panel": 180, "toast": 220},
+  "iconAtlas": {
+    "cellSize": 128,
+    "columns": 4,
+    "rows": 4,
+    "order": ["interact","inspect","connected","disconnected","pressure","signal","cable","pump","valve","warning","error","success","settings","back","save","close"]
+  }
+}

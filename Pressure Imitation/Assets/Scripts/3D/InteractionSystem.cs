@@ -7,6 +7,7 @@ public class InteractionSystem : MonoBehaviour
     [SerializeField] private float interactionRange = 3f;
     [SerializeField] private LayerMask interactableLayer = -1;
     
+    [SerializeField] private ThreeD.InteractionHintPanel hintPanel;
     [Header("UI Settings")]
     [SerializeField] private GameObject interactionPromptUI;
     [SerializeField] private TMPro.TextMeshProUGUI promptText;
@@ -17,6 +18,7 @@ public class InteractionSystem : MonoBehaviour
     [SerializeField] private Camera playerCam;
     [SerializeField] private Transform playerTransform;
     
+    private float _refreshTimer;
     private IInteractable currentInteractable;
     private List<IInteractable> _activeStack = new List<IInteractable>();
     private CanvasGroup _promptCanvasGroup;
@@ -51,6 +53,7 @@ public class InteractionSystem : MonoBehaviour
                 _promptCanvasGroup = interactionPromptUI.AddComponent<CanvasGroup>();
             _promptCanvasGroup.alpha = 0f;
             _promptTargetAlpha = 0f;
+        if (hintPanel != null) hintPanel.SetPrimary("");
 
             var bgTransform = interactionPromptUI.transform.Find("Background");
             if (bgTransform != null)
@@ -61,7 +64,8 @@ public class InteractionSystem : MonoBehaviour
     void Update()
     {
         HandleInteractionRaycast();
-        RefreshPrompt();
+        _refreshTimer -= Time.deltaTime;
+        if (_refreshTimer <= 0f) { RefreshPrompt(); _refreshTimer = 0.1f; }
         HandlePromptFade();
 
         KeyCode currentKey = SettingsManager.interactKey;
@@ -79,7 +83,7 @@ public class InteractionSystem : MonoBehaviour
                 if (currentInteractable == top || Input.GetKeyDown(top.GetInteractionKey()))
                 {
                     top.StopInteraction();
-                    EndCurrentAction();
+                    EndAction(top);
                 }
                 else if (currentInteractable != null && !top.BlocksOtherInteraction())
                 {
@@ -206,7 +210,7 @@ public class InteractionSystem : MonoBehaviour
     
     private void HandlePromptFade()
     {
-        if (_promptCanvasGroup == null) return;
+        if (hintPanel != null || _promptCanvasGroup == null) return;
 
         _promptCanvasGroup.alpha = Mathf.Lerp(
             _promptCanvasGroup.alpha, _promptTargetAlpha,
@@ -225,31 +229,49 @@ public class InteractionSystem : MonoBehaviour
         if (currentInteractable != null && promptText != null)
         {
             string key = currentInteractable.GetInteractionKey().ToString();
-            promptText.text = $"Нажмите {key} чтобы {currentInteractable.GetInteractionPrompt()}";
+            if (hintPanel != null)
+            {
+                if (_promptTargetAlpha > 0f && !IsActionActive()) hintPanel.SetPrimary(FormatPrompt(currentInteractable.GetInteractionPrompt(), currentInteractable.GetInteractionKey()));
+            }
+            else promptText.text = FormatPrompt(currentInteractable.GetInteractionPrompt(), currentInteractable.GetInteractionKey());
         }
     }
 
     private void ShowInteractionPrompt(string prompt, KeyCode key)
     {
-        if (interactionPromptUI != null)
-        {
-            if (promptText != null)
-                promptText.text = $"Нажмите {key} чтобы {prompt}";
-            _promptTargetAlpha = 1f;
-        }
+        if (interactionPromptUI == null) return;
+        if (hintPanel != null) hintPanel.SetPrimary(FormatPrompt(prompt, key));
+        else if (promptText != null) promptText.text = FormatPrompt(prompt, key);
+        _promptTargetAlpha = 1f;
     }
-
     public void SetPromptText(string text, KeyCode key)
     {
         if (interactionPromptUI != null && promptText != null)
         {
-            promptText.text = $"Нажмите {key} чтобы {text}";
+            if (hintPanel != null) hintPanel.SetPrimary(FormatPrompt(text, key));
+            else promptText.text = FormatPrompt(text, key);
             _promptTargetAlpha = 1f;
         }
+    }
+
+    public bool SetInspectionHint(string text, bool exclusive)
+    {
+        if (hintPanel == null) return false;
+        hintPanel.SetInspection(text, exclusive);
+        return true;
+    }
+
+    private static string FormatPrompt(string prompt, KeyCode key)
+    {
+        // Клавиша показывается один раз, перед коротким описанием действия.
+        return $"[{key}] {prompt.Replace($" ({key})", string.Empty)}";
     }
 
     private void HideInteractionPrompt()
     {
         _promptTargetAlpha = 0f;
+        if (hintPanel != null) hintPanel.SetPrimary("");
     }
 }
+
+

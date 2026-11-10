@@ -17,7 +17,7 @@ public class TestSensorEmulator : MonoBehaviour
     [SerializeField] private float baseErrorPercent = 0.5f;  // Базовая погрешность ±0.5%
     [SerializeField] private float hysteresisPercent = 0.3f; // Гистерезис ±0.3%
     
-    private float lastPressure = 0f;
+private float lastPressure = 0f;
     private bool isRising = true;
     
     // Новое поле: разрешение на генерацию шума
@@ -35,36 +35,22 @@ public class TestSensorEmulator : MonoBehaviour
     public float GetTestSensorReading(float referencePressure, string unit, bool isForwardPass)
     {
         // 1. Базовая погрешность (случайная для реализма)
-        float baseError = (Random.Range(-1f, 1f) * baseErrorPercent / 100f) * referencePressure;
+        float baseError = referencePressure * (gainError - 1f) + offsetError;
+        if (_isNoiseEnabled)
+            baseError += Random.Range(-1f, 1f) * noiseLevel * Mathf.Abs(referencePressure);
         
         float hysteresisOffset = 0f;
         if (!isForwardPass) // Обратный ход
         {
             // На обратном ходу датчик "запаздывает" — показывает значение 
             // как будто давление еще чуть выше/ниже
-            hysteresisOffset = Random.Range(-1f, 1f) * hysteresisPercent / 100f * referencePressure;
+            hysteresisOffset = hysteresis / 100f * Mathf.Abs(referencePressure);
         }
         
         // 3. ИТОГОВОЕ искажение
         float testReading = referencePressure + baseError + hysteresisOffset;
         
-        // 4. Ограничение по диапазону (не уходим за пределы)
-        var menuSystem = FindObjectOfType<MenuSystem>();
-        float clamped;
-        if (menuSystem != null)
-        {
-            var calData = menuSystem.GetCalibrationData();
-            clamped = Mathf.Clamp(testReading, calData.lowerLimit, calData.upperLimit);
-        }
-        else
-        {
-            clamped = Mathf.Max(0f, testReading);
-        }
-        
-        //  Debug.Log($"Эмуляция: Ref={referencePressure:F2}, Forward={isForwardPass}, " +
-                  // $"Error={baseError:F3}, Hyst={hysteresisOffset:F3}, Test={clamped:F2}");
-        
-        return clamped;
+        return testReading;
     }
     
     // Метод для сброса гистерезиса
@@ -78,6 +64,7 @@ public class TestSensorEmulator : MonoBehaviour
     public void SetSensorCharacteristics(float newAccuracy, float newHysteresis, float newNoise)
     {
         accuracy = newAccuracy;
+        gainError = 1f + newAccuracy / 100f;
         hysteresis = newHysteresis;
         noiseLevel = newNoise;
     }

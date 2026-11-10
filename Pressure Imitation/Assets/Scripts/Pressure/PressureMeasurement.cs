@@ -10,6 +10,7 @@ public class PressureMeasurement : MonoBehaviour
 
     // --- Внутренние данные ---
     private float _rawPressure = 0f; // Мгновенное физическое давление
+    private float _pressureSum;
     private Queue<float> pressureBuffer = new Queue<float>(); // Буфер для сглаживания
     
     // --- Публичные свойства ---
@@ -20,15 +21,13 @@ public class PressureMeasurement : MonoBehaviour
         get 
         {
             if (pressureBuffer.Count == 0) return _rawPressure;
-            float sum = 0f;
-            foreach (var val in pressureBuffer) sum += val;
-            return sum / pressureBuffer.Count;
+            return _pressureSum / pressureBuffer.Count;
         }
         set 
         {
             _rawPressure = value;
-            pressureBuffer.Clear();
-            pressureBuffer.Enqueue(value);
+            pressureBuffer.Clear(); _pressureSum = 0f;
+            pressureBuffer.Enqueue(value); _pressureSum += value;
         }
     }
 
@@ -45,7 +44,7 @@ public class PressureMeasurement : MonoBehaviour
     {
         currentUnitIndex = 0;
         _rawPressure = 0f;
-        pressureBuffer.Clear();
+        pressureBuffer.Clear(); _pressureSum = 0f;
         isActive = false;
         
         if (menuSystem == null) 
@@ -63,8 +62,8 @@ public class PressureMeasurement : MonoBehaviour
     {
         isActive = true;
         updateTimer = 0f;
-        pressureBuffer.Clear();
-        pressureBuffer.Enqueue(_rawPressure);
+        pressureBuffer.Clear(); _pressureSum = 0f;
+        pressureBuffer.Enqueue(_rawPressure); _pressureSum += _rawPressure;
     }
 
     public void StopMeasurement()
@@ -89,12 +88,12 @@ public class PressureMeasurement : MonoBehaviour
         if (avgCount > 100) avgCount = 100;
 
         // 2. Пишем в буфер
-        pressureBuffer.Enqueue(_rawPressure);
+        pressureBuffer.Enqueue(_rawPressure); _pressureSum += _rawPressure;
 
         // 3. Чистим старое
         while (pressureBuffer.Count > avgCount)
         {
-            pressureBuffer.Dequeue();
+            _pressureSum -= pressureBuffer.Dequeue();
         }
     }
 
@@ -110,7 +109,7 @@ public class PressureMeasurement : MonoBehaviour
     public void ResetPressure()
     {
         _rawPressure = 0f;
-        pressureBuffer.Clear();
+        pressureBuffer.Clear(); _pressureSum = 0f;
         pressureBuffer.Enqueue(0f);
     }
 
@@ -118,16 +117,16 @@ public class PressureMeasurement : MonoBehaviour
     {
         _rawPressure += pressureInMPa;
         if (_rawPressure < 0) _rawPressure = 0;
-        pressureBuffer.Clear();
-        pressureBuffer.Enqueue(_rawPressure);
+        pressureBuffer.Clear(); _pressureSum = 0f;
+        pressureBuffer.Enqueue(_rawPressure); _pressureSum += _rawPressure;
     }
 
     public void ReleasePressure(float pressureInMPa)
     {
         _rawPressure -= pressureInMPa;
         if (_rawPressure < 0) _rawPressure = 0;
-        pressureBuffer.Clear();
-        pressureBuffer.Enqueue(_rawPressure);
+        pressureBuffer.Clear(); _pressureSum = 0f;
+        pressureBuffer.Enqueue(_rawPressure); _pressureSum += _rawPressure;
     }
 
     public bool IsPressureInRange(float min, float max)

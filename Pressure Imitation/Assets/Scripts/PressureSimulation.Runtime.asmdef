@@ -1,0 +1,5 @@
+{
+    "name": "PressureSimulation.Runtime",
+    "references": ["PressureSimulation.QuickOutline", "Unity.TextMeshPro", "UnityEngine.UI"],
+    "autoReferenced": true
+}

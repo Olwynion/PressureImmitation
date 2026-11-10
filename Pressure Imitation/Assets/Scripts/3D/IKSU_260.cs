@@ -30,6 +30,10 @@ public class IKSU_260 : MonoBehaviour, IInteractable
     private Vector3 _originalScale;
     private Vector3 _visualCenterLocal;
     private Collider[] _allColliders;
+    private Bounds _visualBounds;
+    private Camera _holdCamera;
+    // Смещение центра в долях полуширины и полувысоты кадра.
+    private static readonly Vector2 HoldViewportOffset = new Vector2(-0.32f, -0.04f);
 
     public bool IsActive => isActive;
 
@@ -59,20 +63,46 @@ public class IKSU_260 : MonoBehaviour, IInteractable
 
     private void CacheVisualCenter()
     {
-        MeshRenderer[] allRenderers = GetComponentsInChildren<MeshRenderer>();
-        if (allRenderers.Length == 0)
+        _holdCamera = holdParent != null ? holdParent.GetComponent<Camera>() : null;
+        bool found = false;
+        foreach (var filter in GetComponentsInChildren<MeshFilter>())
         {
-            _visualCenterLocal = Vector3.zero;
-            return;
+            var renderer = filter.GetComponent<Renderer>();
+            if (filter.sharedMesh == null || renderer == null || !renderer.enabled) continue;
+            var bounds = filter.sharedMesh.bounds;
+            var matrix = transform.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+            for (int corner = 0; corner < 8; corner++)
+            {
+                var p = bounds.center + Vector3.Scale(bounds.extents, new Vector3((corner & 1) == 0 ? -1 : 1, (corner & 2) == 0 ? -1 : 1, (corner & 4) == 0 ? -1 : 1));
+                p = matrix.MultiplyPoint3x4(p);
+                if (!found) { _visualBounds = new Bounds(p, Vector3.zero); found = true; }
+                else _visualBounds.Encapsulate(p);
+            }
         }
-
-        Bounds combinedBounds = allRenderers[0].bounds;
-        for (int i = 1; i < allRenderers.Length; i++)
-            combinedBounds.Encapsulate(allRenderers[i].bounds);
-
-        _visualCenterLocal = transform.InverseTransformPoint(combinedBounds.center);
+        _visualCenterLocal = found ? _visualBounds.center : Vector3.zero;
     }
 
+    // Расстояние обеспечивает поля вокруг всего корпуса, включая нижний ряд кнопок.
+    public static float RequiredHoldDistance(Bounds bounds, Vector3 scale, Quaternion orientation, float verticalFov, float aspect, float fill = 0.84f, Vector2 viewportOffset = default)
+    {
+        float tangent = Mathf.Tan(Mathf.Clamp(verticalFov, 1f, 179f) * Mathf.Deg2Rad * 0.5f);
+        float horizontal = tangent * Mathf.Max(0.1f, aspect);
+        float usable = Mathf.Clamp(fill, 0.1f, 0.95f);
+        float x = Mathf.Clamp(viewportOffset.x, -usable + 0.05f, usable - 0.05f);
+        float y = Mathf.Clamp(viewportOffset.y, -usable + 0.05f, usable - 0.05f);
+        float distance = 0.2f;
+        for (int corner = 0; corner < 8; corner++)
+        {
+            var sign = new Vector3((corner & 1) == 0 ? -1 : 1, (corner & 2) == 0 ? -1 : 1, (corner & 4) == 0 ? -1 : 1);
+            var point = orientation * Vector3.Scale(Vector3.Scale(bounds.extents, sign), scale);
+            distance = Mathf.Max(distance, (point.x / horizontal - usable * point.z) / (usable - x));
+            distance = Mathf.Max(distance, (-point.x / horizontal - usable * point.z) / (usable + x));
+            distance = Mathf.Max(distance, (point.y / tangent - usable * point.z) / (usable - y));
+            distance = Mathf.Max(distance, (-point.y / tangent - usable * point.z) / (usable + y));
+            distance = Mathf.Max(distance, 0.2f - point.z);
+        }
+        return distance;
+    }
     void LateUpdate()
     {
         if (!isActive)
@@ -86,8 +116,17 @@ public class IKSU_260 : MonoBehaviour, IInteractable
         if (holdParent == null)
             return;
 
-        Vector3 targetPos = holdParent.position + holdParent.rotation * holdLocalPosition;
         Quaternion targetRot = holdParent.rotation * Quaternion.Euler(holdEulerAngles);
+        float distance = Mathf.Max(0.75f, holdLocalPosition.z);
+        if (_holdCamera != null)
+            distance = Mathf.Max(distance, RequiredHoldDistance(_visualBounds, holdScale, Quaternion.Inverse(_holdCamera.transform.rotation) * targetRot, _holdCamera.fieldOfView, _holdCamera.aspect, 0.90f, HoldViewportOffset));
+        Vector3 targetPos = holdParent.position + holdParent.forward * distance;
+        if (_holdCamera != null)
+        {
+            float halfHeight = distance * Mathf.Tan(_holdCamera.fieldOfView * Mathf.Deg2Rad * 0.5f);
+            targetPos += _holdCamera.transform.right * (HoldViewportOffset.x * halfHeight * _holdCamera.aspect)
+                + _holdCamera.transform.up * (HoldViewportOffset.y * halfHeight);
+        }
 
         Vector3 adjustedPos = targetPos - targetRot * Vector3.Scale(holdScale, _visualCenterLocal);
 
@@ -123,6 +162,7 @@ public class IKSU_260 : MonoBehaviour, IInteractable
     private void ActivateIKSU()
     {
         isActive = true;
+        if (outline != null) outline.enabled = false;
 
         _originalPosition = transform.position;
         _originalRotation = transform.rotation;
@@ -206,3 +246,6 @@ public class IKSU_260 : MonoBehaviour, IInteractable
         return $"{interactionPrompt} ({SettingsManager.iksuKey})";
     }
 }
+
+
+

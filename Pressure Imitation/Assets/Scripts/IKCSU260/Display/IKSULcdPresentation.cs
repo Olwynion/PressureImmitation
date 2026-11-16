@@ -29,6 +29,18 @@ namespace IKCSU260.Display
 
         public void Initialize()
         {
+            // На реальном дисплее одновременно отображаются пять пунктов.
+            if (_rows.Length > 0 && _rows.Length < 5)
+            {
+                int previous = _rows.Length;
+                System.Array.Resize(ref _rows, 5);
+                System.Array.Resize(ref _selection, 5);
+                for (int i = previous; i < 5; i++)
+                {
+                    _rows[i] = Instantiate(_rows[previous - 1], _rows[previous - 1].transform.parent);
+                    _selection[i] = Instantiate(_selection[previous - 1], _selection[previous - 1].transform.parent);
+                }
+            }
             foreach (var field in _statusFields)
             {
                 field.fontSize = 48;
@@ -64,6 +76,8 @@ namespace IKCSU260.Display
             _primary.fontSizeMin = 28;
             _primary.enableAutoSizing = true;
             _primary.overflowMode = TextOverflowModes.Masking;
+            _primary.alignment = TextAlignmentOptions.Center;
+            _primary.verticalAlignment = VerticalAlignmentOptions.Middle;
             _header.text = measurement ? "ИЗМЕРЕНИЕ" : text.StartsWith("Поверка ЭПД") ? "ПОВЕРКА" :
                 text.Contains("ПРОТОКОЛ") || text.Contains("ХОД]") || text.Contains("[ИТОГ]") ? "ПРОТОКОЛ" : "ИКСУ-260";
             if (menu)
@@ -77,7 +91,7 @@ namespace IKCSU260.Display
                     if (!heading) { _header.text = line.Trim(); heading = true; continue; }
                     if (index >= _rows.Length) break;
                     bool selected = line.TrimStart().StartsWith(">");
-                    int rowCount = Mathf.Min(4, System.Array.FindAll(lines, lineText => !string.IsNullOrWhiteSpace(lineText)).Length - 1);
+                    int rowCount = Mathf.Min(_rows.Length, System.Array.FindAll(lines, lineText => !string.IsNullOrWhiteSpace(lineText)).Length - 1);
                     float rowHeight = 0.64f / Mathf.Max(1, rowCount);
                     float top = 0.80f - index * rowHeight;
                     var rowRect = _rows[index].rectTransform;
@@ -105,6 +119,7 @@ namespace IKCSU260.Display
             }
             if (!menu && !measurement)
             {
+                _primary.text = DisplayStringUtils.Clean(text);
                 var lines = DisplayStringUtils.Clean(text).Split('\n');
                 string Find(string prefix)
                 {
@@ -121,20 +136,20 @@ namespace IKCSU260.Display
                 {
                     _header.text = lines[0].Trim('[', ']');
                     _primary.text = string.Join("\n", System.Array.FindAll(lines, lineText => !string.IsNullOrWhiteSpace(lineText) && lineText != lines[0] && !lineText.StartsWith("---")));
-                }                else if (text.StartsWith("Поверка ЭПД"))
+                }
+                else if (text.StartsWith("Поверка ЭПД") || text.StartsWith("Поверка МПД"))
                 {
-                    _header.text = Find("Точка") + (text.Contains("ОБРАТНЫЙ") ? " ↓" : " ↑");
-                    CalibrationStatus = Find("Погр.:").Replace("Погр.:", "Погрешность:");
-                    _primary.text = Find("Рэт. зад.:").Replace("Рэт. зад.:", "Зад:") + "\n" +
-                        Find("Рэт. факт:").Replace("Рэт. факт:", "Эт:") + "\n" +
-                        Find("Pизм:").Replace("Pизм:", "ПД:") + "\n" +
-                        Find("Iизм:").Replace("Iизм:", "I:");
+                    _header.text = lines[0];
+                    _primary.text = string.Join("\n", System.Array.FindAll(lines,
+                        lineText => !string.IsNullOrWhiteSpace(lineText) && lineText != lines[0]));
                 }
             }
             _unit.fontSizeMax = 72;
             _unit.enabled = !string.IsNullOrEmpty(_unit.text);
             var rect = _primary.rectTransform;
-            rect.anchorMax = new Vector2(_unit.enabled ? 0.76f : 0.98f, 0.80f);
+            rect.anchorMin = new Vector2(0.04f, 0.18f);
+            rect.anchorMax = new Vector2(_unit.enabled ? 0.76f : 0.96f, 0.80f);
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
             _header.color = ink;
             _unit.color = ink;
         }

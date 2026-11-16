@@ -20,6 +20,7 @@ public class PressureController : MonoBehaviour
 
     [Header("Valve References")]
     [SerializeField] private ValveController pumpValve;
+    public ValveController ReliefValve => pumpValve;
     [SerializeField] private ValveController pipeValve;
 
     [Header("Physical Settings")]
@@ -45,6 +46,9 @@ public class PressureController : MonoBehaviour
 
     public bool VacuumMode { get; private set; }
     private bool _laboratoryMode;
+    private Laboratory.LabWorkbench _workbench;
+    public float PassivePressureChangeMpa { get; private set; }
+    public void BindLaboratory(Laboratory.LabWorkbench workbench) => _workbench = workbench;
     private float targetNumber = 0f;
     private bool isAnimating = false;
     private float _animStartValue;
@@ -119,11 +123,14 @@ public class PressureController : MonoBehaviour
 
     private void HandlePressureFlow()
     {
+        PassivePressureChangeMpa = 0f;
         float pipeLeakage = CalculatePipeLeakage();
         if (pipeLeakage > 0.01f && Mathf.Abs(currentNumber) > 0f)
         {
             float pressureLoss = pipeLeakage * Time.deltaTime;
+            float previous = currentNumber;
             currentNumber = Mathf.MoveTowards(currentNumber, 0f, pressureLoss);
+            PassivePressureChangeMpa = (currentNumber - previous) * pressureScale;
             targetNumber = currentNumber;
             UpdateText();
         }
@@ -133,8 +140,12 @@ public class PressureController : MonoBehaviour
     {
         float totalLeakage = 0f;
 
-        if (_laboratoryMode && pumpValve != null)
-            return pumpValve.GetOpennessDegree() * baseLeakRate;
+        if (_laboratoryMode)
+        {
+            float pumpOpening = pumpValve != null ? pumpValve.GetOpennessDegree() : 0f;
+            // Ветвь герметичного датчика не сбрасывает давление в атмосферу.
+            return pumpOpening * baseLeakRate;
+        }
 
         if (pipeValve != null && pipeValve.IsPipeValve && !pipeValve.IsLaboratoryBranch)
         {

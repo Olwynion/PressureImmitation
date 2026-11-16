@@ -51,6 +51,14 @@ public class PauseMenu : MonoBehaviour
     {
         if (Input.GetKeyDown(pauseKey))
         {
+            if (_interactionSystem != null)
+            {
+                if (_interactionSystem.LastReliefExitFrame == Time.frameCount) return;
+                if (_interactionSystem.GetActiveInteractable() is ThreeD.PumpReliefControl relief)
+                {
+                    relief.StopInteraction(); return;
+                }
+            }
             if (_inspection != null && _inspection.IsInspecting) { _inspection.EndInspection(); return; }
             if (isPaused)
             {

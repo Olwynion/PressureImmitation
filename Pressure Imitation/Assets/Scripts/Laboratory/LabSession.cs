@@ -38,6 +38,10 @@ namespace Laboratory
         public string Message { get; private set; } = "Подготовьте подключение и откройте нужную линию";
         private float _lastPressure, _directionExtreme;
         private bool _hasPressure, _wrongDirection;
+        public bool DirectionViolated => _wrongDirection;
+        public bool TargetReached { get; private set; }
+        private float _pointPrevious;
+        private bool _hasPointPrevious;
         public bool Complete => Phase == LabPhase.Complete;
         public bool IsBackward => Phase == LabPhase.Backward;
         public LabFault Fault { get; private set; }
@@ -188,11 +192,15 @@ namespace Laboratory
             TimeScale = scale; return true;
         }
 
-        public void Observe(float pressure, float seconds)
+        public void Observe(float pressure, float seconds, float passivePressureChange = 0f)
         {
             if (ShutdownCompleted) return;
             if (!LabDefinition.Finite(pressure) || !LabDefinition.Finite(seconds) || seconds < 0) return;
             Elapsed += seconds * TimeScale;
+            // Естественный сброс не считается ошибочным движением регулировки.
+            // Изменение давления самим студентом продолжает проверяться.
+            if (_hasPressure && LabDefinition.Finite(passivePressureChange))
+                _directionExtreme += passivePressureChange;
             if (ConnectionsReady)
             {
                 if (Phase == LabPhase.TrialPressure && pressure >= Definition.TrialPressure - Definition.TargetTolerance)
@@ -216,16 +224,17 @@ namespace Laboratory
                         Message = "Выдержка выполнена. Обратный ход";
                     }
                 }
-                if (_hasPressure && _rows[0].ForwardDone && Phase == LabPhase.Forward)
+                if (!TargetReached && _hasPressure && _rows[0].ForwardDone && Phase == LabPhase.Forward)
                 {
                     _directionExtreme = Mathf.Max(_directionExtreme, pressure);
                     if (pressure < _directionExtreme - Definition.DirectionTolerance) _wrongDirection = true;
                 }
-                if (_hasPressure && Phase == LabPhase.Backward)
+                if (!TargetReached && _hasPressure && Phase == LabPhase.Backward)
                 {
                     _directionExtreme = Mathf.Min(_directionExtreme, pressure);
                     if (pressure > _directionExtreme + Definition.DirectionTolerance) _wrongDirection = true;
                 }
+                ObserveTarget(pressure);
             }
             _lastPressure = pressure; _hasPressure = true;
         }
@@ -238,6 +247,8 @@ namespace Laboratory
             _directionExtreme = _lastPressure; _wrongDirection = false;
             // Для 7.7 начальное движение к −85 кПа является подготовкой, а не прямым ходом.
             _hasPressure = false;
+            _pointPrevious = _lastPressure; _hasPointPrevious = true;
+            ObserveTarget(_lastPressure);
             Message = "Установите первую точку по эталону";
             return true;
         }
@@ -248,7 +259,8 @@ namespace Laboratory
             if (Phase != LabPhase.Forward && Phase != LabPhase.Backward)
                 return Reject(Phase == LabPhase.Hold ? "Нужна непрерывная выдержка 5 минут при верхнем пределе" : "Поверка не находится в режиме записи точки");
             if (!LabDefinition.Finite(reference) || !LabDefinition.Finite(reading)) return Reject("Некорректное показание");
-            if (Mathf.Abs(reference - Target) > Definition.TargetTolerance) return Reject("Доведите давление до заданной точки");
+            ObserveTarget(reference);
+            if (!TargetReached) return Reject("Сначала достигните текущей контрольной точки");
             if (_wrongDirection) return Reject("Нарушено направление хода. Начните цикл заново");
             var row = _rows[Index];
             if (Phase == LabPhase.Forward)
@@ -271,6 +283,8 @@ namespace Laboratory
                 else Message = "Точка записана. Следующая точка обратного хода";
             }
             _directionExtreme = reference;
+            TargetReached = false;
+            _pointPrevious = reference; _hasPointPrevious = true;
             _hasPressure = true;
             return true;
         }
@@ -289,6 +303,27 @@ namespace Laboratory
                 row.ForwardSeconds = row.BackwardSeconds = 0;
             }
             Index = 0; HoldElapsed = 0; _wrongDirection = false;
+            TargetReached = false; _hasPointPrevious = false;
+        }
+
+        private void ObserveTarget(float pressure)
+        {
+            if (Phase != LabPhase.Forward && Phase != LabPhase.Backward) return;
+            if (!TargetReached && !_wrongDirection)
+            {
+                bool near = Mathf.Abs(pressure - Target) <= Definition.TargetTolerance;
+                bool descending = Phase == LabPhase.Backward ||
+                    (Index == 0 && !_rows[0].ForwardDone && Target < 0f);
+                bool crossed = _hasPointPrevious && (descending
+                    ? _pointPrevious >= Target && pressure <= Target
+                    : _pointPrevious <= Target && pressure >= Target);
+                if (near || crossed)
+                {
+                    TargetReached = true;
+                    Message = "Точка " + Target + " " + Definition.Unit + " достигнута. Нажмите REC для записи";
+                }
+            }
+            _pointPrevious = pressure; _hasPointPrevious = true;
         }
 
         private bool Reject(string message) { RegisterRejectedAction(); Message = message; return false; }

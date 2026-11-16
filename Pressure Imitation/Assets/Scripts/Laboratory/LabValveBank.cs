@@ -10,6 +10,8 @@ namespace Laboratory
         public int Count => _branches == null ? 0 : _branches.Length;
         public bool SelectedOpen => Count > 0 && _branches[SelectedIndex] != null && _branches[SelectedIndex].GetOpennessDegree() > 0.01f;
         public float SelectedPressure => Count > 0 ? _pressures[SelectedIndex] : 0f;
+        public float SelectedOpenness => Count > 0 && _branches[SelectedIndex] != null
+            ? _branches[SelectedIndex].GetOpennessDegree() : 0f;
         public ValveController Branch(int index) => _branches[index];
 
         public void InitializeScene()

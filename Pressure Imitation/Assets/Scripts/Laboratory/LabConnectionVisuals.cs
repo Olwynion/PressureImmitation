@@ -122,13 +122,39 @@ namespace Laboratory
         private void CreateReference(Transform pumpOutlet, Transform iksuInput)
         {
             var metal = Material(new Color32(142, 151, 154, 255));
-            // Эталон присоединяется к пневматическому выходу помпы; в ИКСУ идёт только электрический кабель.
-            Part("ПДЭ pneumatic stem", PrimitiveType.Cylinder, pumpOutlet,
-                pumpOutlet.position + Vector3.up * 0.055f, new Vector3(0.10f, 0.055f, 0.10f), metal);
-            _referenceSensor = Part("ПДЭ-010 reference sensor", PrimitiveType.Cylinder, pumpOutlet,
-                pumpOutlet.position + Vector3.up * 0.31f, new Vector3(0.30f, 0.20f, 0.30f), metal);
-            var source = Anchor("ПДЭ digital output", _referenceSensor.transform, _referenceSensor.transform.position + Vector3.up * 0.21f);
-            var exit = Anchor("ПДЭ cable exit", _referenceSensor.transform, source.position + Vector3.up * 0.24f);
+            // Боковой штуцер — шланг, торцевой — эталон. Отдельный цилиндр оставляем небольшим клапаном.
+            var relief = Part("Pump compact bleed valve", PrimitiveType.Cylinder, pumpOutlet,
+                pumpOutlet.position + pumpOutlet.parent.up * 0.14f, new Vector3(0.24f, 0.07f, 0.24f),
+                Material(new Color32(223, 153, 38, 255)));
+            relief.transform.rotation = Quaternion.FromToRotation(Vector3.up, pumpOutlet.parent.up);
+            var target = relief.AddComponent<SphereCollider>(); target.radius = 0.75f;
+            var pump = pumpOutlet.GetComponentInParent<PumpController>();
+            var pressure = FindObjectOfType<PressureController>();
+            var control = relief.AddComponent<PumpReliefControl>();
+            control.Initialize(pump, pressure.ReliefValve, FindObjectOfType<InteractionSystem>(), FindObjectOfType<PlayerController>());
+            var end = pumpOutlet.parent.Find("Cylinder.048");
+            var previous = pumpOutlet.parent.Find("Cylinder.047");
+            if (end == null || previous == null || !end.TryGetComponent<MeshFilter>(out var mesh) || mesh.sharedMesh == null)
+                throw new System.InvalidOperationException("Не найден торцевой штуцер помпы");
+            var axis = (end.position - previous.position).normalized;
+            var bounds = mesh.sharedMesh.bounds;
+            var center = end.TransformPoint(bounds.center);
+            float reach = 0f;
+            for (int i = 0; i < 8; i++)
+            {
+                var corner = bounds.center + Vector3.Scale(bounds.extents,
+                    new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                reach = Mathf.Max(reach, Vector3.Dot(end.TransformPoint(corner) - center, axis));
+            }
+            var attachment = Anchor("Pump reference pressure outlet", pumpOutlet.parent, center + axis * reach);
+            var stem = Part("ПДЭ pneumatic stem", PrimitiveType.Cylinder, attachment,
+                attachment.position + axis * 0.055f, new Vector3(0.10f, 0.055f, 0.10f), metal);
+            stem.transform.rotation = Quaternion.FromToRotation(Vector3.up, axis);
+            _referenceSensor = Part("ПДЭ-010 reference sensor", PrimitiveType.Cylinder, attachment,
+                attachment.position + axis * 0.155f, new Vector3(0.12f, 0.055f, 0.12f), metal);
+            _referenceSensor.transform.rotation = Quaternion.FromToRotation(Vector3.up, axis);
+            var source = Anchor("ПДЭ digital output", attachment, attachment.position + axis * 0.21f);
+            var exit = Anchor("ПДЭ cable exit", attachment, source.position + axis * 0.20f);
             var direction = (_originalSignalAnchors[1].position - _originalSignalAnchors[0].position).normalized;
             // Привязываем интерфейс к существующему крайнему гнезду, а не к смещению в мировых координатах.
             // Так штекер остаётся на корпусе при переносе ИКСУ в руку.

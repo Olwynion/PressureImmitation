@@ -81,7 +81,7 @@ namespace Laboratory
                 Mark(!s.PneumaticConnected && !s.ReferenceConnected && !s.SignalConnected && !s.ValveOpen && !_workbench.IsIksuPowered) + " Вентиль закрыт, шланг и кабели сняты, ИКСУ выключен\n" +
                 Mark(s.ShutdownCompleted) + " Завершение подтверждено\n\n" + s.Message + "\n" + _workbench.CompletionNotice;
             if (s.Mode == LabMode.Learning && !s.ShutdownCompleted)
-                _status.text += "\nПорядок: открыть ветвь → сбросить давление → проверить ноль при включённом ИКСУ → закрыть вентиль → снять соединения → выключить ИКСУ → завершить.";
+                _status.text += "\nДалее: " + _workbench.LearningNextAction;
         }
 
         private TMP_InputField Field(string label, float bottom, string placeholder)

@@ -27,6 +27,7 @@ namespace Laboratory
             Mathf.Abs(Valves.SelectedPressure) <= LabSession.DepressurizedToleranceMpa;
         public bool IsIksuPowered => _main != null && _main.IsPowered;
         public string CompletionNotice => _notice;
+        public string LearningNextAction { get; private set; } = "";
         private LabCompletionPanel _completion;
         private RectTransform _completionButton;
         private Pressure.PressureDataBridge _bridge;
@@ -34,6 +35,10 @@ namespace Laboratory
         private RectTransform _panel;
         private GameObject _sheet;
         private TextMeshProUGUI _hud, _description, _feedback, _heading;
+        private TextMeshProUGUI _learningText;
+        private GameObject _learningCard;
+        private LabMode? _requestedMode;
+        private GameObject _modePrompt;
         private RectTransform _scrollRect;
         private Button _close;
         private readonly List<Button> _labButtons = new List<Button>();
@@ -91,6 +96,7 @@ namespace Laboratory
             _connections.Initialize(_signalCable, _readouts);
             Valves = gameObject.AddComponent<LabValveBank>();
             Valves.InitializeScene();
+            _pressure.BindLaboratory(this);
             BuildUi();
             Select(LabKind.Pressure76);
             Ports = _connections.InstallPorts(this, _hose == null ? null : _hose.GetComponent<ThreeD.FlexibleConnection>());
@@ -148,7 +154,7 @@ namespace Laboratory
                     ApplyConnections(false);
                 }
                 float p = LabDefinition.Convert(_pressure.GetPressureInMPa(), "МПа", Session.Definition.Unit);
-                Session.Observe(p, Time.deltaTime);
+                Session.Observe(p, Time.deltaTime, LabDefinition.Convert(_pressure.PassivePressureChangeMpa, "МПа", Session.Definition.Unit));
                 Session.ObserveShutdownPressure(_pressure.GetPressureInMPa(), Valves.SelectedPressure);
                 if (Session.Phase == LabPhase.Preparation || Session.Phase == LabPhase.Cancelled)
                     _menu.GetCalibrationData().isCalibrationActive = false;
@@ -190,18 +196,33 @@ namespace Laboratory
 
         public bool SelectMode(LabMode mode)
         {
-            if (Session.Mode == mode) return true;
-            if (Session.Phase != LabPhase.Preparation || !CanDisconnectPressureLine)
+            if (Session.Mode == mode) { _requestedMode = null; _modePrompt.SetActive(false); return true; }
+            if ((Session.Phase != LabPhase.Preparation && !Session.ShutdownCompleted) || !CanDisconnectPressureLine)
             {
-                _notice = "Смените режим перед опробованием, при сброшенном давлении. Для повторения нажмите «Новый цикл»";
+                _requestedMode = mode;
+                SetJournalOpen(true);
+                _modePrompt.SetActive(true);
+                _modePrompt.transform.SetAsLastSibling();
                 return false;
             }
             var fault = Session.Fault;
+            if (Session.ShutdownCompleted) NewCycle();
             Session.SetMode(mode);
             Select(Session.Definition.Kind);
             Session.SetFault(fault);
+            _requestedMode = null;
+            _modePrompt.SetActive(false);
             RefreshUi();
             return true;
+        }
+
+        private void ConfirmModeChange()
+        {
+            _modePrompt.SetActive(false);
+            if (!Session.CanFinish) { _main.StopCalibration(); SaveProtocol(); }
+            _notice = "Выбран режим «" + LabGuidance.ModeTitle(_requestedMode.Value) +
+                "». Завершите отключение и нажмите «Завершить работу»: новый режим начнётся после сохранения протокола.";
+            _completion.Open();
         }
 
         private void CaptureSensorDirection()
@@ -382,6 +403,7 @@ namespace Laboratory
                 "ЛР " + Session.Definition.Number + "\n" + Session.Verdict + "\n" + (Session.WorkCompleted ? "Работа завершена" : "Цикл прерван") +
                 "\nПогр: " + Session.MaximumGamma.ToString("0.###") + "%\nВар: " + Session.MaximumVariation.ToString("0.###") + "%\nПротокол: журнал [J]");
             SaveProtocol(); RefreshUi();
+            if (_requestedMode.HasValue) SelectMode(_requestedMode.Value);
             return true;
         }
 
@@ -407,7 +429,7 @@ namespace Laboratory
                 foreach (var behaviour in FindObjectsOfType<MonoBehaviour>())
                 {
                     if (behaviour is PlayerController || behaviour is FirstPersonCameraController ||
-                        behaviour is InteractionSystem || behaviour is IKSU_UI_Controller || behaviour is PauseMenu || behaviour is PumpController || behaviour is ValveController)
+                        behaviour is InteractionSystem || behaviour is IKSU_UI_Controller || behaviour is PauseMenu || behaviour is PumpController || behaviour is ValveController || behaviour is ThreeD.PumpReliefControl)
                     {
                         if (behaviour.enabled) { _suspended.Add(behaviour); behaviour.enabled = false; }
                     }
@@ -420,6 +442,7 @@ namespace Laboratory
                 foreach (var behaviour in _suspended) if (behaviour != null) behaviour.enabled = true;
                 _suspended.Clear();
                 Cursor.lockState = _previousLock; Cursor.visible = _previousCursor;
+                RefreshUi();
             }
         }
 
@@ -437,6 +460,34 @@ namespace Laboratory
             _hud.text = "ЛР " + d.Number + " · " + d.Title + "\n" + LabGuidance.ModeTitle(Session.Mode) + " · [J] Журнал · " + phase +
                 (Ports != null && Ports.Pending != null ? "\nВыберите второй разъём · [Esc] отменить" : "");
             _hud.enabled = Time.timeScale > 0f && !IsJournalOpen;
+            _learningCard.SetActive(Session.Mode == LabMode.Learning && Time.timeScale > 0f && !IsJournalOpen);
+            string next = LabGuidance.Live(Session, _menu.GetCalibrationData(), _main.IsPowered,
+                _pressure.GetPressureInMPa(), Valves.SelectedPressure, HasManualReading);
+            if (!IsAssessment && !Session.DirectionViolated &&
+                (Session.Phase == LabPhase.Forward || Session.Phase == LabPhase.Backward) &&
+                _main.GetCurrentState() != MainController.AppState.CalibrationProcess)
+                next = "Для записи точки вернитесь на ИКСУ в «Поверка ПД»; повторная настройка не нужна. " + next;
+            if (!IsAssessment && Ports != null && Ports.Pending != null)
+            {
+                string pair = Ports.Pending.Kind switch
+                {
+                    LabPortKind.Pump => "вход коллектора",
+                    LabPortKind.Collector => "пневматический выход помпы",
+                    LabPortKind.Reference => "интерфейс «Инт» ИКСУ",
+                    LabPortKind.Interface => "цифровой выход ПДЭ",
+                    LabPortKind.Sensor => "измерительный вход тока ИКСУ",
+                    _ => "токовый выход выбранного датчика"
+                };
+                next = "Выбран разъём «" + Ports.Pending.Title + "». Выберите " + pair + ". [Esc] — отменить выбор.";
+            }
+            LearningNextAction = next;
+            _learningText.text = "<b>ОБУЧЕНИЕ · " + PhaseText() + "</b>\n\n" + next;
+            var canvasSize = ((RectTransform)_canvas.transform).rect.size;
+            float guideWidth = Mathf.Min(420f, canvasSize.x * (canvasSize.y > canvasSize.x ? 0.39f : 0.27f));
+            var guideRect = (RectTransform)_learningCard.transform;
+            guideRect.anchorMin = guideRect.anchorMax = guideRect.pivot = Vector2.one;
+            guideRect.anchoredPosition = new Vector2(-canvasSize.x * 0.015f, -canvasSize.y * 0.15f);
+            guideRect.sizeDelta = new Vector2(guideWidth, Mathf.Max(140f, _learningText.GetPreferredValues(_learningText.text, guideWidth - 30f, 1000f).y + 35f));
             if (_completion != null) _completion.Refresh();
             if (!IsJournalOpen) return;
             RefreshLayout();
@@ -444,7 +495,7 @@ namespace Laboratory
             var sb = new System.Text.StringBuilder();
             sb.AppendLine("<b>" + d.Title + "</b>\n" + d.Instrument + " · " + d.Lower + "…" + d.Upper + " " + d.Unit + " · допуск " + d.Accuracy.ToString("0.##", CultureInfo.InvariantCulture) + " %\n");
             sb.AppendLine("<b>" + LabFaultModel.Title(Session.Fault) + "</b>\n" + LabFaultModel.Description(Session.Fault) + "\n");
-            sb.AppendLine("<b>" + LabGuidance.ModeTitle(Session.Mode) + "</b>\n" + LabGuidance.Next(Session, _menu.LaboratorySettingsMatch(), _main.IsPowered) + "\n");
+            sb.AppendLine("<b>" + LabGuidance.ModeTitle(Session.Mode) + "</b>\n" + next + "\n");
             sb.AppendLine(IsAssessment ? "Настройки ИКСУ проверяются при запуске поверки.\n" :
                 "Настройки ИКСУ: " + (_menu.LaboratorySettingsMatch() ? "соответствуют заданию" : "не подтверждены") + ".\n");
             if (!IsAssessment)
@@ -496,7 +547,7 @@ namespace Laboratory
             }
             for (int i = 0; i < _modeButtons.Count; i++)
             {
-                _modeButtons[i].interactable = Session.Phase == LabPhase.Preparation && CanDisconnectPressureLine;
+                _modeButtons[i].interactable = true;
                 _modeButtons[i].GetComponent<Image>().color = (int)Session.Mode == i ? new Color32(57, 113, 145, 255) : new Color32(49, 79, 98, 255);
             }
             _controls[0].interactable = !IsAssessment;
@@ -540,6 +591,13 @@ namespace Laboratory
             _hud = Text(root.transform, "Laboratory status", 20, new Vector2(0.02f, 0.86f), new Vector2(0.72f, 0.98f));
             _hud.enableAutoSizing = true; _hud.fontSizeMin = 16; _hud.fontSizeMax = 20;
             _hud.raycastTarget = false;
+            _learningCard = new GameObject("Learning next action", typeof(RectTransform), typeof(Image));
+            _learningCard.transform.SetParent(root.transform, false);
+            Anchor(_learningCard.GetComponent<RectTransform>(), new Vector2(0.73f, 0.55f), new Vector2(0.985f, 0.85f));
+            _learningCard.GetComponent<Image>().color = new Color32(20, 29, 38, 238);
+            _learningCard.GetComponent<Image>().raycastTarget = false;
+            _learningText = Text(_learningCard.transform, "Next action", 22, new Vector2(0.025f, 0.03f), new Vector2(0.975f, 0.97f));
+            _learningText.fontSize = 20;
             _sheet = new GameObject("Journal sheet", typeof(RectTransform), typeof(Image));
             _sheet.transform.SetParent(root.transform, false);
             _panel = _sheet.GetComponent<RectTransform>(); Anchor(_panel, new Vector2(0.025f, 0.025f), new Vector2(0.975f, 0.975f));
@@ -547,6 +605,16 @@ namespace Laboratory
             var completion = ButtonAt(_sheet.transform, "Завершение и протокол", new Vector2(0.025f, 0.92f), new Vector2(0.38f, 0.98f), OpenCompletion);
             _completionButton = (RectTransform)completion.transform;
             _heading = completion.GetComponentInChildren<TextMeshProUGUI>();
+            _modePrompt = new GameObject("Confirm mode change", typeof(RectTransform), typeof(Image));
+            _modePrompt.transform.SetParent(_sheet.transform, false);
+            Anchor(_modePrompt.GetComponent<RectTransform>(), new Vector2(0.06f, 0.3f), new Vector2(0.94f, 0.75f));
+            _modePrompt.GetComponent<Image>().color = new Color32(20, 29, 38, 255);
+            Text(_modePrompt.transform, "Explanation", 24, new Vector2(0.04f, 0.35f), new Vector2(0.96f, 0.95f)).text =
+                "Для смены режима нужно завершить текущий цикл. Измерения сохранятся в отдельном протоколе. Сначала сбросьте давление, проверьте ноль и отключите оборудование.";
+            ButtonAt(_modePrompt.transform, "Завершить текущий цикл", new Vector2(0.04f, 0.07f), new Vector2(0.62f, 0.27f), ConfirmModeChange);
+            ButtonAt(_modePrompt.transform, "Продолжить работу", new Vector2(0.65f, 0.07f), new Vector2(0.96f, 0.27f),
+                () => { _requestedMode = null; _modePrompt.SetActive(false); });
+            _modePrompt.SetActive(false);
             for (int i = 0; i < 2; i++)
             {
                 var mode = (LabMode)i;

@@ -55,7 +55,15 @@ public class ValveController : MonoBehaviour, IInteractable
     public void SetLaboratoryIsolation(bool locked)
     {
         _laboratoryLocked = locked;
-        if (locked) { SetClosureDegree(1f); StopInteraction(); }
+        if (locked)
+        {
+            SetClosureDegree(1f);
+            isHovered = false;
+            isSelected = false;
+            StopInteraction();
+        }
+        UpdateVisualFeedback();
+        if (positionText != null && locked) positionText.gameObject.SetActive(false);
     }
     public float ValvePosition => valvePosition;
     public bool IsPipeValve => isPipeValve;
@@ -76,6 +84,7 @@ public class ValveController : MonoBehaviour, IInteractable
             outline = gameObject.AddComponent<Outline>();
         // Подсветка видимых поверхностей: корпус ИКСУ и другие предметы перекрывают контур.
         outline.OutlineMode = Outline.Mode.OutlineVisible;
+        UpdateVisualFeedback();
 
         if (valveHandle != null && !_visualOriginSet)
             _initialHandleRotation = valveHandle.localRotation * Quaternion.Inverse(Quaternion.Euler(currentRotationAngle, 0f, 0f));
@@ -166,20 +175,19 @@ public class ValveController : MonoBehaviour, IInteractable
     
     public void SetSelected(bool selected)
     {
-        isSelected = selected;
+        isSelected = selected && !_laboratoryLocked;
         UpdateVisualFeedback();
     }
     
     public void OnHoverEnter()
     {
-        if (isInteracting) return;
+        if (isInteracting || _laboratoryLocked) return;
         isHovered = true;
         UpdateVisualFeedback();
     }
     
     public void OnHoverExit()
     {
-        if (isInteracting) return;
         isHovered = false;
         UpdateVisualFeedback();
     }
@@ -189,7 +197,7 @@ public class ValveController : MonoBehaviour, IInteractable
         if (outline == null) return;
         outline.OutlineMode = Outline.Mode.OutlineVisible;
 
-        if (isHovered || isInteracting || isSelected)
+        if (!_laboratoryLocked && (isHovered || isInteracting || isSelected))
         {
             outline.enabled = true;
             outline.OutlineColor = Color.green;

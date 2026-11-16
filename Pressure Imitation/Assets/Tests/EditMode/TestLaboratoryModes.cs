@@ -24,11 +24,13 @@ public class TestLaboratoryModes
             Assert.IsFalse(menu.LaboratorySettingsMatch());
             s.SetConnections(true, true, true, true, true); s.Prepare(); s.Observe(d.TrialPressure, 1); s.Observe(0, 1);
             menu.StartCalibrationProcess(); Assert.IsFalse(menu.GetCalibrationData().isCalibrationActive);
-            var calibration = menu.CurrentNode.GetChildren().First(n => n.id == "calibration");
-            Choose(calibration, "Тип датчика", d.Mechanical ? "Механический ПД" : "Электронный ПД");
-            Choose(calibration, "Эталонный датчик", d.ReferenceUnit);
-            Choose(calibration, "Единицы поверяемого", d.Unit);
-            Choose(calibration, "Выходной сигнал", "4-20 мА");
+            Choose(menu, "Тип датчика", d.Mechanical ? "Механический ПД" : "Электронный ПД");
+            Choose(menu, "Эталонный датчик", d.ReferenceUnit);
+            if (!d.Mechanical)
+            {
+                Choose(menu, "Единицы поверяемого", d.Unit);
+                Choose(menu, "Выходной сигнал", "4-20 мА");
+            }
             var data = menu.GetCalibrationData(); data.lowerLimit = d.Lower; data.upperLimit = d.Upper;
             Assert.IsTrue(menu.LaboratorySettingsMatch()); menu.StartCalibrationProcess(); Assert.IsTrue(data.isCalibrationActive);
             StringAssert.Contains(d.ReferenceUnit, s.IksuConfiguration);
@@ -44,9 +46,9 @@ public class TestLaboratoryModes
         finally { UnityEngine.Object.DestroyImmediate(root); }
     }
 
-    private static void Choose(MenuSystem.MenuNode root, string group, string item)
+    private static void Choose(MenuSystem menu, string group, string item)
     {
-        root.GetChildren().First(n => n.id == group).GetChildren().First(n => n.id == item).onSelect();
+        menu.PressureSetupPage(group).GetChildren().First(n => n.id == item).onSelect();
     }
 
     [TestCase(LabKind.Manometer75)]

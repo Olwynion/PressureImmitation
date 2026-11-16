@@ -14,7 +14,7 @@ public class TestMenuVisibility
             menu.Initialize();
             menu.CurrentNode.selectedChild = menu.CurrentNode.GetChildren()[5];
             menu.ResetToMainMenu();
-            StringAssert.Contains(">Измерения", menu.GetCurrentDisplayText());
+            StringAssert.Contains(">Измерение", menu.GetCurrentDisplayText());
         }
         finally { Object.DestroyImmediate(go); }
     }

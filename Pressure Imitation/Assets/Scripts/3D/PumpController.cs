@@ -76,6 +76,9 @@ public class PumpController : MonoBehaviour, IInteractable
     private Vector3 _visualCenterLocal;
     private Bounds _visualBounds;
     private Camera _holdCamera;
+    private PlayerController _player;
+    private ThreeD.PumpReliefControl _relief;
+    public void SetReliefControl(ThreeD.PumpReliefControl relief) => _relief = relief;
 
     public static bool IsPumpingAnimation { get; private set; }
 
@@ -91,6 +94,7 @@ public class PumpController : MonoBehaviour, IInteractable
             outline = gameObject.AddComponent<Outline>();
 
         interactionSystem = FindObjectOfType<InteractionSystem>();
+        _player = FindObjectOfType<PlayerController>();
 
         if (pressureController == null)
         {
@@ -481,6 +485,8 @@ public class PumpController : MonoBehaviour, IInteractable
     {
         Debug.Log($"Помпа {gameObject.name}: ВЗЯТЬ в руки");
         isInteracting = true;
+        if (interactionSystem != null) interactionSystem.StartCurrentAction(this);
+        if (_player != null) _player.ForceCursorLock(false);
 
         _originalPosition = transform.position;
         _originalRotation = transform.rotation;
@@ -496,6 +502,9 @@ public class PumpController : MonoBehaviour, IInteractable
     {
         Debug.Log($"Помпа {gameObject.name}: ПОЛОЖИТЬ");
         isInteracting = false;
+        if (_relief != null) _relief.StopInteraction();
+        if (interactionSystem != null) interactionSystem.EndAction(this);
+        if (_player != null) _player.ForceCursorLock(interactionSystem == null || !interactionSystem.IsActionActive());
 
         if (pumpCoroutine != null)
         {

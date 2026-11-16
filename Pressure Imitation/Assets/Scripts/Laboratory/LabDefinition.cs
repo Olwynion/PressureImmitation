@@ -70,8 +70,10 @@ namespace Laboratory
                 case "кПа": return 0.001f;
                 case "Па": return 0.000001f;
                 case "кгс/см²": case "кгс/см2": return 0.0980665f;
-                case "bar": case "бар": return 0.1f;
-                case "psi": return 0.006894757f;
+                case "Bar": case "bar": case "бар": return 0.1f;
+                case "кгс/м²": return 0.00000980665f;
+                case "мм.рт.ст.": return 0.000133322387f;
+                case "Psi": case "psi": return 0.006894757f;
                 default: throw new ArgumentException("Неизвестная единица давления: " + unit);
             }
         }

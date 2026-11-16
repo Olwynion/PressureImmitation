@@ -19,7 +19,7 @@ namespace IKCSU260.Menu
         private MenuNode rootNode;
         private MenuNode currentNode;
         private int menuScrollOffset = 0;
-        private const int MAX_VISIBLE_ITEMS = 3;
+        private const int MAX_VISIBLE_ITEMS = 5;
 
         // Results View State
         private bool isInResultsMode = false;
@@ -63,19 +63,20 @@ namespace IKCSU260.Menu
         private void CreateMenuStructure()
         {
             rootNode = new MenuNode("root");
-            var measurement = new MenuNode("measurement", "Измерения");
+            var measurement = new MenuNode("measurement", "Измерение");
             var emulation = new MenuNode("emulation", "Эмуляция");
             var calibration = new MenuNode("calibration", "Поверка ПД");
             var setup = new MenuNode("setup", "Настройки");
             var archive = new MenuNode("archive", "Архив");
-            var service = new MenuNode("service", "Сервис");
+            var simulation = new MenuNode("simulation", "Симуляция");
 
             rootNode.AddChild(measurement);
             rootNode.AddChild(emulation);
+            rootNode.AddChild(simulation);
             rootNode.AddChild(calibration);
-            rootNode.AddChild(setup);
             rootNode.AddChild(archive);
-            rootNode.AddChild(service);
+            rootNode.AddChild(setup);
+            CreateSignalMenu(simulation, "Симуляция");
 
             CreateMeasurementMenu(measurement);
             CreateEmulationMenu(emulation);
@@ -88,131 +89,117 @@ namespace IKCSU260.Menu
         #region Menu Construction Helpers
         private void CreateMeasurementMenu(MenuNode parent)
         {
-            parent.AddChild(new MenuNode("ТС измерение"));
-            parent.AddChild(new MenuNode("ТП измерение"));
-            parent.AddChild(new MenuNode("мА измерение"));
-            parent.AddChild(new MenuNode("мВ измерение"));
-            parent.AddChild(new MenuNode("Ом измерение"));
-            
-            var pressureNode = new MenuNode("Давление");
-            pressureNode.onSelect = () => 
-            {
-                var controller = FindObjectOfType<MainController.MainController>(true);
-                if (controller) controller.StartPressureMeasurement();
-                else Debug.LogError("MainController not found!");
-            };
-            parent.AddChild(pressureNode);
+            CreateSignalMenu(parent, "Измерение");
+            AddActionNode(parent, "Давление", () => mainController?.StartPressureMeasurement());
         }
-        
-        private void CreateEmulationMenu(MenuNode parent)
+
+        private void CreateEmulationMenu(MenuNode parent) => CreateSignalMenu(parent, "Эмуляция");
+
+        // Реальные типы входных/выходных сигналов, пп. 2.5.4.1–2.5.4.3 РЭ.
+        // Для температурных работ нужна отдельная схема; готовые демонстрационные значения не выдаются за измерения.
+        private void CreateSignalMenu(MenuNode parent, string mode)
         {
-            // 2.5.1 Выбор типа датчика
-            var typeNode = new MenuNode("emul_type", "2.5.1 Тип датчика");
-            AddActionNode(typeNode, "Pt100", () => { emulationData.sensorType = "Pt100"; emulationData.pt100Type = "IEC385"; });
-            AddActionNode(typeNode, "IEC385", () => { emulationData.pt100Type = "IEC385"; });
-            AddActionNode(typeNode, "J термопара", () => { emulationData.sensorType = "J"; });
-            AddActionNode(typeNode, "K термопара", () => { emulationData.sensorType = "K"; });
-            AddActionNode(typeNode, "S термопара", () => { emulationData.sensorType = "S"; });
-            AddActionNode(typeNode, "L термопара", () => { emulationData.sensorType = "L"; });
-            AddActionNode(typeNode, "N термопара", () => { emulationData.sensorType = "N"; });
-            parent.AddChild(typeNode);
+            var resistance = new MenuNode(mode + "_tc", "ТС");
+            parent.AddChild(resistance);
+            foreach (string type in new[] { "Pt100 IEC(385)", "100П (Рус)", "50П (Рус)", "50М (1,428)", "50М (1,426)", "100М (1,428)", "100М (1,426)" })
+            {
+                string value = type;
+                AddActionNode(resistance, value, () => ExplainSignalScope(mode, value));
+            }
+            var thermocouple = new MenuNode(mode + "_tp", "ТП");
+            parent.AddChild(thermocouple);
+            foreach (string type in new[] { "ТЖК J", "ТХА К", "ТПР В", "ТВР А1", "ТПП S", "ТХК L", "ТМК T", "ТНН N" })
+            {
+                string value = type;
+                var compensation = new MenuNode(value);
+                thermocouple.AddChild(compensation);
+                AddActionNode(compensation, "Автоматическая", () => ExplainSignalScope(mode, value));
+                AddActionNode(compensation, "Ручная", () => ExplainSignalScope(mode, value));
+            }
+            foreach (string type in new[] { "Милливольты", "Миллиамперы", "Ом" })
+            {
+                string value = type;
+                AddActionNode(parent, value, () => ExplainSignalScope(mode, value));
+            }
+        }
 
-            // 2.5.2 Эмуляция Pt100/IEC385
-            var pt100Node = new MenuNode("emul_pt100", "2.5.2 Pt100");
-            AddActionNode(pt100Node, "50 Ом 1.428", () => mainController.EmulatePt100(50f, 1.428f));
-            AddActionNode(pt100Node, "100 Ом 78.46", () => mainController.EmulatePt100(100f, 78.46f));
-            AddActionNode(pt100Node, "32.01°C", () => mainController.EmulatePt100(32.01f, 7.437f));
-            parent.AddChild(pt100Node);
+        private void ExplainSignalScope(string mode, string type)
+        {
+            mainController?.ShowMessage(mode + "\n" + type + "\nОтдельная схема\nвне ЛР 7.5–7.7", 2f);
+        }
 
-            // 2.5.3 Эмуляция термопар
-            var tcNode = new MenuNode("emul_tc", "2.5.3 Термопары");
-            AddActionNode(tcNode, "J -210°C", () => mainController.EmulateThermocouple("J", -210f));
-            AddActionNode(tcNode, "K 100°C", () => mainController.EmulateThermocouple("K", 100f));
-            AddActionNode(tcNode, "L 200°C", () => mainController.EmulateThermocouple("L", 200f));
-            parent.AddChild(tcNode);
+        // Последовательность диалогов по НКГЖ.408741.003РЭ2, п. 2.5.4.4.
+        private readonly Dictionary<string, MenuNode> _pressureSetupPages = new Dictionary<string, MenuNode>();
+        public MenuNode PressureSetupPage(string id) => _pressureSetupPages[id];
+        public bool PressureVerificationConfigured { get; private set; }
 
-            // 2.5.4 Эмуляция аналоговых сигналов
-            var analogNode = new MenuNode("emul_analog", "2.5.4 Аналоговые");
-            AddActionNode(analogNode, "0-5V", () => mainController.EmulateAnalog(0f, 5f, "V"));
-            AddActionNode(analogNode, "4-20mA", () => mainController.EmulateAnalog(4f, 20f, "mA"));
-            AddActionNode(analogNode, "Bar", () => mainController.EmulateAnalog(0f, 10f, "Bar"));
-            AddActionNode(analogNode, "psi", () => mainController.EmulateAnalog(0f, 150f, "psi"));
-            parent.AddChild(analogNode);
+        private void OpenPressurePage(MenuNode page)
+        {
+            currentNode = page;
+            menuScrollOffset = 0;
         }
 
         private void CreateCalibrationMenu(MenuNode parent)
         {
-            var mc = FindObjectOfType<MainController.MainController>(true);
-            if (!mc) return;
-            
-            var laboratoryNode = new MenuNode("laboratory", "Лабораторная работа");
-            foreach (global::Laboratory.LabKind kind in Enum.GetValues(typeof(global::Laboratory.LabKind)))
+            _pressureSetupPages.Clear();
+            _pressureSetupPages["Тип датчика"] = parent;
+            var reference = new MenuNode("Эталонный датчик");
+            var units = new MenuNode("Единицы поверяемого", "Поверяем. датчик");
+            var signal = new MenuNode("Выходной сигнал", "Поверяем. датчик");
+            reference.parent = parent; units.parent = reference; signal.parent = units;
+            _pressureSetupPages[reference.id] = reference;
+            _pressureSetupPages[units.id] = units;
+            _pressureSetupPages[signal.id] = signal;
+            foreach (string type in new[] { "Электронный ПД", "Механический ПД" })
             {
-                var selected = kind;
-                var definition = global::Laboratory.LabDefinition.Get(selected);
-                AddActionNode(laboratoryNode, "lab_" + definition.Number, definition.Number + ". " + definition.Title, () =>
+                string value = type;
+                AddActionNode(parent, value, () =>
                 {
-                    var workbench = Workbench;
-                    if (workbench != null) workbench.Select(selected);
-                    else SelectLaboratory(selected, false);
+                    PressureVerificationConfigured = false;
+                    calibrationData.testSensorType = value;
+                    OpenPressurePage(reference);
                 });
             }
-            parent.AddChild(laboratoryNode);
-            // 1. Тип датчика
-            var typeNode = new MenuNode("Тип датчика", "Поверяемый датчик");
-            AddActionNode(typeNode, "Электронный ПД", () => calibrationData.testSensorType = "Электронный ПД");
-            AddActionNode(typeNode, "Механический ПД", () => calibrationData.testSensorType = "Механический ПД");
-            parent.AddChild(typeNode);
-
-            // 2. Единицы эталона
-            var refUnitNode = new MenuNode("Эталонный датчик", "Эталонный датчик");
-            AddActionNode(refUnitNode, "кПа", () => calibrationData.refSensorUnit = "кПа");
-            AddActionNode(refUnitNode, "МПа", () => calibrationData.refSensorUnit = "МПа");
-            AddActionNode(refUnitNode, "кгс/см²", () => calibrationData.refSensorUnit = "кгс/см²");
-            AddActionNode(refUnitNode, "psi", () => calibrationData.refSensorUnit = "psi");
-            AddActionNode(refUnitNode, "bar", () => calibrationData.refSensorUnit = "bar");
-            parent.AddChild(refUnitNode);
-
-            // 3. Единицы ПД
-            var testUnitNode = new MenuNode("Единицы поверяемого");
-            AddActionNode(testUnitNode, "кПа", () => calibrationData.testSensorUnit = "кПа");
-            AddActionNode(testUnitNode, "кгс/см²", () => calibrationData.testSensorUnit = "кгс/см²");
-            AddActionNode(testUnitNode, "МПа", () => calibrationData.testSensorUnit = "МПа");
-            AddActionNode(testUnitNode, "bar", () => calibrationData.testSensorUnit = "bar");
-            AddActionNode(testUnitNode, "psi", () => calibrationData.testSensorUnit = "psi");
-            parent.AddChild(testUnitNode);
-
-            // 4. Выходной сигнал
-            var signalNode = new MenuNode("Выходной сигнал");
-            AddActionNode(signalNode, "4-20 мА", () => calibrationData.outputSignal = "4-20 мА");
-            AddActionNode(signalNode, "0-20 мА", () => calibrationData.outputSignal = "0-20 мА");
-            AddActionNode(signalNode, "0-5 мА", () => calibrationData.outputSignal = "0-5 мА");
-
-            parent.AddChild(signalNode);
-            
-            var rangeNode = new MenuNode("calib_range", "Пределы диапазона");
-            rangeNode.onSelect = () => mc.EnterRangeSetupMode();
-            parent.AddChild(rangeNode);
-            
-            var startNode = new MenuNode("calib_start", "Начать поверку");
-            startNode.onSelect = () => mc.StartCalibration();
-            parent.AddChild(startNode);
-            
-            var resultsNode = new MenuNode("calib_results", "Результаты");
-            resultsNode.onSelect = () => {
-                EnterResultsMode();
-                
-                var controller = FindObjectOfType<MainController.MainController>(true);
-                if (controller != null)
+            foreach (string unit in new[] { "кПа", "МПа" })
+            {
+                string value = unit;
+                AddActionNode(reference, value, () =>
                 {
-                    controller.RenderMenu();
-                    controller.displayManager.UpdateStatus("1/3");
-                }
-    
-                Debug.Log("Результаты открыты + перерисовка!");
-            };
-            parent.AddChild(resultsNode);
+                    calibrationData.refSensorUnit = value;
+                    if (calibrationData.testSensorType == "Механический ПД")
+                    {
+                        // У механического прибора собственная шкала; ИКСУ не запрашивает её пределы.
+                        if (Laboratory != null)
+                        {
+                            calibrationData.testSensorUnit = Laboratory.Definition.Unit;
+                            calibrationData.lowerLimit = Laboratory.Definition.Lower;
+                            calibrationData.upperLimit = Laboratory.Definition.Upper;
+                        }
+                        CompletePressureSetup();
+                    }
+                    else OpenPressurePage(units);
+                });
+            }
+            foreach (string unit in new[] { "кПа", "МПа", "кгс/см²", "кгс/м²", "мм.рт.ст.", "bar", "psi" })
+            {
+                string value = unit;
+                AddActionNode(units, value, () => { calibrationData.testSensorUnit = value; OpenPressurePage(signal); });
+            }
+            foreach (string output in new[] { "0-5 мА", "4-20 мА" })
+            {
+                string value = output;
+                AddActionNode(signal, value, () =>
+                {
+                    calibrationData.outputSignal = value;
+                    mainController?.EnterRangeSetupMode();
+                });
+            }
+        }
 
+        public void CompletePressureSetup()
+        {
+            PressureVerificationConfigured = true;
+            mainController?.EnterPressureVerification();
         }
 
         private void CreateSettingsMenu(MenuNode parent)
@@ -238,7 +225,7 @@ namespace IKCSU260.Menu
 
             AddActionNode(parent, "Contrast", "Контраст", mc.EnterSetupContrast);
 
-            var autoOffNode = new MenuNode("AutoOff", "Автовыкл.");
+            var autoOffNode = new MenuNode("AutoOff", "Автовыключение");
             AddActionNode(autoOffNode, "AutoOn", "Включить", () => { settings.autoOff = true; mc.ShowMessage("Автовыкл:\nВКЛЮЧЕНО", 1.5f); });
             AddActionNode(autoOffNode, "AutoOffVal", "Выключить", () => { settings.autoOff = false; mc.ShowMessage("Автовыкл:\nВЫКЛЮЧЕНО", 1.5f); });
             parent.AddChild(autoOffNode);
@@ -249,8 +236,8 @@ namespace IKCSU260.Menu
         private void CreateArchiveMenu(MenuNode parent)
         {
             var mc = FindObjectOfType<MainController.MainController>(true);
-            AddActionNode(parent, "ArchiveView", "Просмотр", () => mc?.EnterArchiveList());
-            AddActionNode(parent, "ArchiveClear", "Стереть все", () => 
+            AddActionNode(parent, "ArchiveView", "Просмотр архива", () => mc?.EnterArchiveList());
+            AddActionNode(parent, "ArchiveClear", "Удаление архива", () =>
             {
                 ClearArchive();
                 mc?.ShowMessage("Архив очищен", 2.0f);
@@ -300,6 +287,13 @@ namespace IKCSU260.Menu
         {
             if (isInResultsMode) return false;
             if (currentNode?.selectedChild == null || !currentNode.selectedChild.isSelectable) return false;
+            if (currentNode.selectedChild.id == "calibration" && PressureVerificationConfigured &&
+                calibrationData.isCalibrationActive && Laboratory != null &&
+                (Laboratory.Phase == global::Laboratory.LabPhase.Forward || Laboratory.Phase == global::Laboratory.LabPhase.Hold || Laboratory.Phase == global::Laboratory.LabPhase.Backward))
+            {
+                mainController?.EnterPressureVerification();
+                return false;
+            }
 
             if (currentNode.selectedChild.childCount > 0)
             {
@@ -308,8 +302,9 @@ namespace IKCSU260.Menu
                 return true;
             }
 
+            var previous = currentNode;
             currentNode.selectedChild.onSelect?.Invoke();
-            return false;
+            return currentNode != previous;
         }
 
         public bool GoBack()
@@ -358,7 +353,6 @@ namespace IKCSU260.Menu
             if (currentNode.id == "root" || currentNode == rootNode)
             {
                 sb.AppendLine("Главное меню");
-                sb.AppendLine("");
             }
             else
             {
@@ -449,6 +443,7 @@ namespace IKCSU260.Menu
         #region Calibration Logic
         public void SelectLaboratory(global::Laboratory.LabKind kind, bool configureAutomatically = true)
         {
+            PressureVerificationConfigured = false;
             Laboratory = new global::Laboratory.LabSession(global::Laboratory.LabDefinition.Get(kind));
             var definition = Laboratory.Definition;
             calibrationData = new CalibrationData

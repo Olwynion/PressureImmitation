@@ -120,6 +120,7 @@ namespace Laboratory.Diagnostics
 
         private IEnumerator Screenshot(string name)
         {
+            yield return new WaitForSecondsRealtime(0.2f);
             yield return new WaitForEndOfFrame();
             ScreenCapture.CaptureScreenshot(Path.Combine(_output, name + ".png"));
             yield return new WaitForSecondsRealtime(0.15f);
@@ -156,6 +157,7 @@ namespace Laboratory.Diagnostics
             for (int i = 0; i < _wb.Valves.Count; i++) _wb.Valves.Branch(i).SetSelected(false);
             _iksu.StopInteraction();
             yield return CheckOutlineOcclusion();
+            yield return CheckPumpReliefAndMeasurement();
 
             foreach (LabKind kind in Enum.GetValues(typeof(LabKind)))
             foreach (LabMode mode in Enum.GetValues(typeof(LabMode)))
@@ -179,8 +181,67 @@ namespace Laboratory.Diagnostics
                 Stage(kind + " / " + mode + " / PASSED");
             }
             Stage("All six standalone cases completed");
+            _wb.SetJournalOpen(true);
+            var modeButtons = (List<Button>)typeof(LabWorkbench).GetField("_modeButtons", Private).GetValue(_wb);
+            LabMode nextMode = _wb.Session.Mode == LabMode.Learning ? LabMode.Assessment : LabMode.Learning;
+            modeButtons[(int)nextMode].onClick.Invoke();
+            Check(_wb.Session.Mode == nextMode && _wb.Session.Phase == LabPhase.Preparation, "Mode button starts a fresh session after safe shutdown");
             Check(FindObjectsOfType<Transform>().All(t => t.GetComponents<Component>().All(c => c != null)), "No missing scripts in loaded scene");
             Check(_errors.Count == 0, "No runtime errors or exceptions");
+        }
+
+        private IEnumerator CheckPumpReliefAndMeasurement()
+        {
+            Stage("Pump relief picking and independent pressure measurement");
+            var control = FindObjectOfType<ThreeD.PumpReliefControl>();
+            var pump = FindObjectOfType<PumpController>();
+            var interaction = FindObjectOfType<InteractionSystem>();
+            var camera = Camera.main;
+            Check(control != null && _pressure.ReliefValve != null, "Visible relief handle is connected to actual pressure valve");
+            _wb.ConfigureConnections(true, true, true, true, true, true);
+            _pressure.AdjustPressureMpa(.1f - _pressure.GetPressureInMPa());
+            interaction.ActivateTarget(pump, pump.GetInteractionKey());
+            yield return new WaitForSecondsRealtime(1);
+            Physics.SyncTransforms();
+            var screen = camera.WorldToScreenPoint(control.transform.position);
+            Check(screen.z > 0 && screen.x > 0 && screen.x < Screen.width && screen.y > 0 && screen.y < Screen.height,
+                "Held relief valve is inside the visible frame");
+            Check(interaction.ResolveInteractionTarget(camera.ScreenPointToRay(screen)) == control,
+                "Mouse ray selects held relief valve rather than pump body");
+            interaction.ActivateTarget(control, control.GetInteractionKey());
+            Check(pump.IsActive && control.IsActive, "E selects relief without putting pump down");
+            control.AdjustOpening(.5f);
+            float previous = _pressure.GetPressureInMPa();
+            yield return new WaitForSecondsRealtime(.5f);
+            Check(_pressure.GetPressureInMPa() < previous - .001f, "Opening actual pump relief reduces pressure");
+            control.AdjustOpening(-1);
+            previous = _pressure.GetPressureInMPa();
+            yield return new WaitForSecondsRealtime(.3f);
+            Check(Mathf.Abs(previous - _pressure.GetPressureInMPa()) < .00001f, "Closing relief stops pressure loss");
+            yield return Screenshot("pump-relief-held");
+            interaction.ActivateTarget(control, control.GetInteractionKey());
+            Check(pump.IsActive && !control.IsActive, "Leaving relief control keeps pump held");
+            pump.StopInteraction();
+            yield return null; Physics.SyncTransforms();
+            screen = camera.WorldToScreenPoint(control.transform.position);
+            Check(interaction.ResolveInteractionTarget(camera.ScreenPointToRay(screen)) == control,
+                "Mouse ray selects relief on the table");
+            _pressure.VentTowardsZero(1);
+            _wb.ConfigureConnections(true, true, false, true, false, true);
+            _iksu.Interact(_player.transform); yield return new WaitForSecondsRealtime(.7f);
+            _menu.ResetToMainMenu(); _main.RenderMenu();
+            SelectMenuItem("measurement"); Hardware("enterButton");
+            SelectMenuItem("Давление"); Hardware("enterButton");
+            Check(_main.GetCurrentState() == MainController.AppState.Measurement && _wb.Session.Phase == LabPhase.Preparation &&
+                !_menu.GetCalibrationData().isCalibrationActive, "Measurement pressure works without trial or calibration");
+            _pressure.AdjustPressureMpa(.1f); yield return new WaitForSecondsRealtime(.8f);
+            var measurement = FindObjectOfType<PressureMeasurement>(true);
+            Check(Mathf.Abs(measurement.CurrentPressure - .1f) < .001f, "Independent measurement follows reference pressure");
+            yield return Screenshot("iksu-independent-pressure");
+            _pressure.VentTowardsZero(1); yield return new WaitForSecondsRealtime(.7f);
+            Hardware("escapeButton");
+            _iksu.StopInteraction();
+            _wb.ConfigureConnections(false, false, false, true, false, true);
         }
 
         private Button HardwareButton(string field)
@@ -190,7 +251,7 @@ namespace Laboratory.Diagnostics
 
         private IEnumerator CheckOutlineOcclusion()
         {
-            var valve = _wb.Valves.Branch(0); var renderer = valve.GetComponent<Renderer>();
+            var valve = _wb.Valves.Branch(_wb.Valves.SelectedIndex); var renderer = valve.GetComponent<Renderer>();
             var bounds = renderer.bounds;
             int layer = valve.gameObject.layer; valve.gameObject.layer = 31; valve.SetSelected(true);
             var go = new GameObject("Acceptance occlusion camera"); var camera = go.AddComponent<Camera>(); camera.enabled = false;
@@ -295,6 +356,8 @@ namespace Laboratory.Diagnostics
                 Journal(3); DisabledJournal(5, "Wrong polarity disables trial");
                 Check(_wb.Session.Phase == LabPhase.Preparation, "Wrong polarity prevents trial"); Journal(3);
             }
+            yield return VerifyValveFlow();
+            valve.SetClosureDegree(0.98f);
             Journal(11); Check(_wb.Session.TimeScale == 10, "Explicit educational time x10 selected");
             Journal(5); Check(_wb.Session.Phase == LabPhase.TrialPressure, "Trial starts with assembled circuit");
             _wb.SetJournalOpen(false);
@@ -306,8 +369,22 @@ namespace Laboratory.Diagnostics
             Check(_wb.Session.Phase == LabPhase.Ready, "Trial and zero completed");
             yield return ConfigureIksu();
             yield return Screenshot(_wb.Session.Definition.Number + "-" + mode + "-configured");
-            Hardware("enterButton");
-            Check(_menu.GetCalibrationData().isCalibrationActive, "IKSU starts calibration using physical ENTER");
+            Check(_menu.GetCalibrationData().isCalibrationActive, "IKSU enters verification after physical setup confirmation");
+            var sessionBeforeBack = _wb.Session;
+            int indexBeforeBack = sessionBeforeBack.Index;
+            Hardware("escapeButton");
+            Check(sessionBeforeBack.Phase == LabPhase.Forward && _menu.GetCalibrationData().isCalibrationActive,
+                "BACK leaves verification without cancelling the laboratory");
+            SelectMenuItem("measurement"); Hardware("enterButton"); SelectMenuItem("Давление"); Hardware("enterButton");
+            yield return new WaitForSecondsRealtime(.2f);
+            var guide = (GameObject)typeof(LabWorkbench).GetField("_learningCard", Private).GetValue(_wb);
+            Check(guide.activeSelf == (mode == LabMode.Learning), "Learning progress remains visible during pressure measurement");
+            if (mode == LabMode.Learning)
+                Check(_wb.LearningNextAction.Contains("вернитесь") && _wb.LearningNextAction.Contains("Поверка ПД"),
+                    "Hint outside verification explains where to resume point recording");
+            Hardware("escapeButton"); SelectMenuItem("calibration"); Hardware("enterButton");
+            Check(_main.GetCurrentState() == MainController.AppState.CalibrationProcess && _wb.Session == sessionBeforeBack &&
+                _wb.Session.Index == indexBeforeBack, "Returning to verification resumes the same step and session");
         }
 
         private void SelectMenuItem(string id)
@@ -329,9 +406,11 @@ namespace Laboratory.Diagnostics
         private void Number(float value)
         {
             string previous = (string)typeof(MainController).GetField("currentInput", Private).GetValue(_main);
-            for (int i = 0; i < previous.Length; i++) Hardware("shiftButton");
-            if (value < 0) Hardware("minusButton");
-            foreach (char digit in Mathf.Abs(value).ToString("0", CultureInfo.InvariantCulture)) Digit(digit - '0');
+            for (int i = 0; i < previous.Length + _menu.GetSettings().precision + 2; i++) Hardware("shiftButton");
+            string cleared = (string)typeof(MainController).GetField("currentInput", Private).GetValue(_main);
+            if (cleared.StartsWith("-") != (value < 0)) Hardware("minusButton");
+            float scaled = Mathf.Abs(value) * Mathf.Pow(10, _menu.GetSettings().precision);
+            foreach (char digit in scaled.ToString("0", CultureInfo.InvariantCulture)) Digit(digit - '0');
         }
 
         private IEnumerator ConfigureIksu()
@@ -339,23 +418,57 @@ namespace Laboratory.Diagnostics
             var d = _wb.Session.Definition;
             _wb.SetJournalOpen(false);
             SelectMenuItem("calibration"); Hardware("enterButton");
-            SelectMenuItem("calib_start"); Hardware("enterButton");
-            Check(!_menu.GetCalibrationData().isCalibrationActive, "Unconfigured IKSU cannot start");
-            Choice("Тип датчика", d.Mechanical ? "Механический ПД" : "Электронный ПД");
-            Choice("Эталонный датчик", "bar"); Choice("Единицы поверяемого", d.Unit);
-            if (!d.Mechanical) Choice("Выходной сигнал", "0-20 мА");
-            SelectMenuItem("calib_range"); Hardware("enterButton");
-            Number(d.Lower); Hardware("enterButton");
-            Number(d.Lower); Hardware("enterButton");
-            Check(_main.GetCurrentState() == MainController.AppState.RangeSetup, "Invalid upper limit is rejected by keypad input");
-            Number(d.Upper); Hardware("enterButton");
-            SelectMenuItem("calib_start"); Hardware("enterButton");
-            Check(!_menu.GetCalibrationData().isCalibrationActive, "Wrong reference unit or signal prevents start");
-            Choice("Эталонный датчик", d.ReferenceUnit);
-            if (!d.Mechanical) Choice("Выходной сигнал", "4-20 мА");
-            SelectMenuItem("calib_start");
-            Check(_menu.LaboratorySettingsMatch(), "Manual menu selections and keypad limits match assignment");
+            SelectMenuItem(d.Mechanical ? "Механический ПД" : "Электронный ПД"); Hardware("enterButton");
+            Check(_menu.CurrentNode.id == "Эталонный датчик", "Real sequential reference-unit dialogue");
+            SelectMenuItem(d.ReferenceUnit); Hardware("enterButton");
+            if (!d.Mechanical)
+            {
+                Check(_menu.CurrentNode.id == "Единицы поверяемого", "Electronic DUT unit follows reference unit");
+                SelectMenuItem(d.Unit); Hardware("enterButton");
+                SelectMenuItem("4-20 мА"); Hardware("enterButton");
+                Check((bool)typeof(MainController).GetField("editingUpperLimit", Private).GetValue(_main), "Upper limit edited first, as on real IKSU");
+                Number(d.Lower); Hardware("downButton"); Number(d.Lower); Hardware("enterButton");
+                Check(_main.GetCurrentState() == MainController.AppState.RangeSetup, "Equal limits rejected without committing");
+                Hardware("escapeButton");
+                Check(_menu.CurrentNode.id == "Выходной сигнал", "BACK cancels range input and returns to the previous dialogue");
+                Check(_menu.GetCalibrationData().lowerLimit == 0f && _menu.GetCalibrationData().upperLimit == 1f, "Cancelled limits do not modify saved settings");
+                SelectMenuItem("4-20 мА"); Hardware("enterButton");
+                Number(d.Upper); Hardware("downButton"); Number(d.Lower); Hardware("enterButton");
+            }
+            Check(_menu.LaboratorySettingsMatch(), "Manual sequential setup matches assignment");
             yield return null;
+        }
+
+        private IEnumerator VerifyValveFlow()
+        {
+            var valve = _wb.Valves.Branch(_wb.Valves.SelectedIndex);
+            foreach (float opening in new[] { 1f, 0.5f, 0f })
+            {
+                valve.SetClosureDegree(1f - opening);
+                _pressure.AdjustPressureMpa(0.1f - _pressure.GetPressureInMPa());
+                yield return null;
+                float initial = _pressure.GetPressureInMPa();
+                float trapped = _wb.Valves.SelectedPressure;
+                float start = Time.time;
+                while (Time.time - start < 0.35f) yield return null;
+                float rate = (initial - _pressure.GetPressureInMPa()) / (Time.time - start);
+                Check(Mathf.Abs(rate) < 0.00001f, "Sensor branch does not vent pressure at opening: " + opening);
+                if (opening == 0f) Check(Mathf.Abs(_wb.Valves.SelectedPressure - trapped) < 0.00001f, "Closed sensor retains trapped pressure");
+            }
+            valve.SetClosureDegree(0.98f);
+            _pressure.VentTowardsZero(1f);
+            yield return null;
+        }
+
+        private IEnumerator RegulateHold(float value, float duration)
+        {
+            float target = LabDefinition.Convert(value, _wb.Session.Definition.Unit, "МПа");
+            float start = Time.realtimeSinceStartup;
+            do
+            {
+                _pressure.AdjustPressureMpa(target - _pressure.GetPressureInMPa());
+                yield return null;
+            } while (Time.realtimeSinceStartup - start < duration && _wb.Session.Phase == LabPhase.Hold);
         }
 
         private IEnumerator SetPressure(float value)
@@ -376,7 +489,7 @@ namespace Laboratory.Diagnostics
                 var input = (TMP_InputField)typeof(LabWorkbench).GetField("_manual", Private).GetValue(_wb);
                 input.text = _bridge.SensorPressure.ToString("0.00", CultureInfo.InvariantCulture);
             }
-            Hardware("nextStepButton");
+            Hardware("archiveButton");
         }
 
         private IEnumerator IncorrectCycle()
@@ -384,9 +497,9 @@ namespace Laboratory.Diagnostics
             var s = _wb.Session; var d = s.Definition;
             yield return SetPressure(d.Target(0)); Record();
             Check(RecordedCount() == 1, "First point recorded");
-            yield return SetPressure(d.Target(1) + d.TargetTolerance * 3); Record();
-            Check(RecordedCount() == 1, "Off-target record is rejected");
-            yield return SetPressure(d.Target(1));
+            yield return SetPressure(d.Target(1) - d.TargetTolerance * 3); Record();
+            Check(RecordedCount() == 1, "Unreached point cannot be recorded");
+            yield return SetPressure(d.Target(1) - d.TargetTolerance * 2);
             yield return SetPressure((d.Target(0) + d.Target(1)) * 0.5f);
             yield return SetPressure(d.Target(1)); Record();
             Check(RecordedCount() == 1, "Reversal during forward pass blocks recording");
@@ -395,6 +508,13 @@ namespace Laboratory.Diagnostics
             Connect(LabPortKind.Reference, LabPortKind.Interface);
             Journal(5); Journal(15);
             Check(s.Phase == LabPhase.Cancelled, "New-cycle action aborts and opens safe shutdown");
+            var modeButtons = (List<Button>)typeof(LabWorkbench).GetField("_modeButtons", Private).GetValue(_wb);
+            LabMode originalMode = s.Mode;
+            modeButtons[1 - (int)originalMode].onClick.Invoke();
+            var prompt = (GameObject)typeof(LabWorkbench).GetField("_modePrompt", Private).GetValue(_wb);
+            Check(prompt.activeSelf && s.Mode == originalMode, "Mode button explains required shutdown instead of remaining unresponsive");
+            prompt.GetComponentsInChildren<Button>().First(b => b.name == "Продолжить работу").onClick.Invoke();
+            Check(!prompt.activeSelf && s.Mode == originalMode, "Cancelling mode change preserves the current session");
         }
 
         private IEnumerator CorrectCycle()
@@ -402,6 +522,16 @@ namespace Laboratory.Diagnostics
             var s = _wb.Session; var d = s.Definition;
             for (int i = 0; i < d.PointCount; i++)
             {
+                if (i == 1)
+                {
+                    yield return SetPressure(d.Target(i) - d.TargetTolerance * 4);
+                    Check(!s.TargetReached, "Next point starts unreached");
+                    yield return SetPressure(d.Target(i) + d.TargetTolerance * 4);
+                    Check(s.TargetReached, "Crossing a point latches its reached state");
+                    yield return SetPressure(d.Target(i) + d.TargetTolerance * 2);
+                    Check(s.TargetReached, "Reached state survives pressure drift before REC");
+                }
+                else
                 yield return SetPressure(d.Target(i));
                 if (d.Kind == LabKind.Vacuum77 && i == 0)
                 {
@@ -409,17 +539,26 @@ namespace Laboratory.Diagnostics
                     Check(RecordedCount() == before, "Wrong pump mode blocks vacuum record"); _pressure.SetVacuumMode(true);
                 }
                 Record(); Check(s.Rows[i].ForwardDone, "Forward point recorded: " + i);
+                if (i == 0)
+                {
+                    int nextIndex = s.Index;
+                    Hardware("escapeButton");
+                    Check(s.Rows[0].ForwardDone && s.Phase == LabPhase.Forward, "BACK preserves an already recorded point");
+                    SelectMenuItem("calibration"); Hardware("enterButton");
+                    Check(_main.GetCurrentState() == MainController.AppState.CalibrationProcess && s.Index == nextIndex &&
+                        s.Rows[0].ForwardDone, "Verification resumes after the recorded point without repeating setup");
+                }
             }
             Check(s.Phase == LabPhase.Hold, "Upper-limit hold is required");
             int recorded = RecordedCount(); Record(); Check(RecordedCount() == recorded, "Recording during hold is rejected");
-            yield return SetPressure(d.HoldPressure); yield return new WaitForSecondsRealtime(1.5f);
+            yield return SetPressure(d.HoldPressure); yield return RegulateHold(d.HoldPressure, 1.5f);
             Check(s.HoldElapsed > 0, "Hold accumulates using Player frame time");
             yield return SetPressure(d.HoldPressure - d.TargetTolerance * 3);
             Check(s.HoldElapsed == 0, "Pressure departure resets continuous hold");
             yield return SetPressure(d.HoldPressure);
             Stage(d.Number + " / " + s.Mode + " / real-time hold x10");
             float started = Time.realtimeSinceStartup;
-            while (s.Phase == LabPhase.Hold && Time.realtimeSinceStartup - started < 40) yield return null;
+            yield return RegulateHold(d.HoldPressure, 40f);
             Check(s.Phase == LabPhase.Backward && Time.realtimeSinceStartup - started >= 28,
                 "300 educational seconds require approximately 30 real seconds at x10");
             for (int i = d.PointCount - 1; i >= 0; i--)
@@ -459,6 +598,12 @@ namespace Laboratory.Diagnostics
             Port(LabPortKind.Interface).Interact(_player.transform); Port(LabPortKind.Pump).Interact(_player.transform);
             Check(!_wb.FinishWork(), "Finish requires IKSU power off");
             _wb.SetJournalOpen(false); Hardware("powerButton"); yield return null;
+            Hardware("powerButton"); yield return null;
+            Check(_main.GetCurrentState() == MainController.AppState.PressureVerification,
+                "Power-on restores the previous verification mode without restarting the laboratory");
+            Hardware("escapeButton");
+            Check(_menu.CurrentNode.id == "root", "BACK exits working mode to main menu");
+            Hardware("powerButton"); yield return null;
             _wb.OpenCompletion(); Check(_wb.FinishWork(), "Safe shutdown completes");
             Check(s.WorkCompleted == complete, "Aborted and completed procedures remain distinct");
             string html = _wb.SavePrintableProtocol(false);

@@ -175,8 +175,9 @@ public class TestLaboratoryScenarios
     public void Record_RejectsWrongTargetNonFiniteAndDirectionReversal()
     {
         var s = Ready(LabKind.Pressure76);
-        Assert.IsFalse(s.Record(1, 1)); Assert.IsFalse(s.Record(0, float.NaN));
-        Assert.IsTrue(s.Record(0, 0)); s.Observe(1.2f, 1); s.Observe(1, 1);
+        Assert.IsFalse(s.Record(0, float.NaN));
+        Assert.IsTrue(s.Record(0, 0)); Assert.IsFalse(s.Record(.5f, .5f));
+        s.Observe(.7f, 1); s.Observe(.5f, 1); s.Observe(1, 1);
         Assert.IsFalse(s.Record(1, 1)); Assert.IsFalse(s.Rows[1].ForwardDone);
     }
 

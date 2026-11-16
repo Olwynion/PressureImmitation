@@ -19,6 +19,10 @@ public class InteractionSystem : MonoBehaviour
     [SerializeField] private Transform playerTransform;
     
     private float _refreshTimer;
+    private readonly RaycastHit[] _pickHits = new RaycastHit[64];
+    private ThreeD.PumpReliefControl _pumpRelief;
+    public void RegisterPumpRelief(ThreeD.PumpReliefControl control) => _pumpRelief = control;
+    public int LastReliefExitFrame { get; private set; } = -1;
     private IInteractable currentInteractable;
     private List<IInteractable> _activeStack = new List<IInteractable>();
     private CanvasGroup _promptCanvasGroup;
@@ -75,30 +79,35 @@ public class InteractionSystem : MonoBehaviour
         }
         
         if (Input.GetKeyDown(currentKey))
+            ActivateTarget(currentInteractable, currentKey);
+    }
+
+    public void ActivateTarget(IInteractable target, KeyCode key)
+    {
         {
             IInteractable top = GetActiveInteractable();
             
             if (top != null)
             {
-                if (currentInteractable == top || Input.GetKeyDown(top.GetInteractionKey()))
+                if (target != null && target != top && (!top.BlocksOtherInteraction() || IsOwnedPumpControl(target, top)))
+                {
+                    target.Interact(playerTransform);
+                    StartCurrentAction(target);
+                }
+                else if (target == top || key == top.GetInteractionKey())
                 {
                     top.StopInteraction();
                     EndAction(top);
                 }
-                else if (currentInteractable != null && !top.BlocksOtherInteraction())
-                {
-                    currentInteractable.Interact(playerTransform);
-                    StartCurrentAction(currentInteractable);
-                }
-                else if (currentInteractable != null)
+                else if (target != null)
                 {
                     Debug.Log("[InteractionSystem] Активный объект блокирует другие взаимодействия!");
                 }
             }
-            else if (currentInteractable != null)
+            else if (target != null)
             {
-                currentInteractable.Interact(playerTransform);
-                StartCurrentAction(currentInteractable);
+                target.Interact(playerTransform);
+                StartCurrentAction(target);
             }
         }
     }
@@ -128,6 +137,7 @@ public class InteractionSystem : MonoBehaviour
     
     public void EndAction(IInteractable interactable)
     {
+        if (interactable is ThreeD.PumpReliefControl) LastReliefExitFrame = Time.frameCount;
         _activeStack.Remove(interactable);
         TryShowPrompt();
         Debug.Log($"[InteractionSystem] END (targeted): {interactable}, стэк={_activeStack.Count}");
@@ -165,18 +175,17 @@ public class InteractionSystem : MonoBehaviour
     {
         if (playerCam == null) return;
         
-        Ray ray = playerCam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0));
-        RaycastHit hit;
-        
-        if (Physics.Raycast(ray, out hit, interactionRange, interactableLayer))
+        Ray ray = Cursor.lockState == CursorLockMode.Locked
+            ? playerCam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0))
+            : playerCam.ScreenPointToRay(Input.mousePosition);
+        IInteractable target = ResolveInteractionTarget(ray);
+        if (target != null)
         {
-            IInteractable interactable = hit.collider.GetComponent<IInteractable>();
-            if (hit.collider.TryGetComponent<ValveController>(out var branchValve) && branchValve.IsLaboratoryBranch)
-                interactable = branchValve;
+            IInteractable interactable = target;
             
             if (interactable != null)
             {
-                if (IsMovementBlocked() && interactable != GetActiveInteractable())
+                if (IsMovementBlocked() && interactable != GetActiveInteractable() && !IsOwnedPumpControl(interactable, GetActiveInteractable()))
                 {
                     if (currentInteractable != null)
                     {
@@ -210,6 +219,37 @@ public class InteractionSystem : MonoBehaviour
             if (!IsActionActive())
                 HideInteractionPrompt();
         }
+    }
+
+    public IInteractable ResolveInteractionTarget(Ray ray)
+    {
+        float range = Mathf.Max(interactionRange, 5.5f);
+        if (_pumpRelief != null && _pumpRelief.Pump.IsActive)
+            range = Mathf.Max(range, Vector3.Distance(ray.origin, _pumpRelief.transform.position) + 0.5f);
+        int count = Physics.RaycastNonAlloc(ray, _pickHits, range, interactableLayer, QueryTriggerInteraction.Ignore);
+        int nearest = -1, relief = -1;
+        for (int i = 0; i < count; i++)
+        {
+            if (nearest < 0 || _pickHits[i].distance < _pickHits[nearest].distance) nearest = i;
+            if (_pickHits[i].collider.TryGetComponent<ThreeD.PumpReliefControl>(out _)) relief = i;
+        }
+        if (nearest < 0) return null;
+        if (relief >= 0)
+        {
+            var control = _pickHits[relief].collider.GetComponent<ThreeD.PumpReliefControl>();
+            // Пропускаем лишь общий коллайдер этой же помпы; посторонние предметы перекрывают клапан.
+            if (nearest == relief || _pickHits[nearest].collider.transform == control.Pump.transform)
+                return control;
+        }
+        if (_pickHits[nearest].distance > interactionRange) return null;
+        var collider = _pickHits[nearest].collider;
+        if (collider.TryGetComponent<ValveController>(out var valve) && valve.IsLaboratoryBranch) return valve;
+        return collider.GetComponent<IInteractable>();
+    }
+
+    private static bool IsOwnedPumpControl(IInteractable target, IInteractable active)
+    {
+        return target is ThreeD.PumpReliefControl control && control.Pump == active;
     }
     
     private void HandlePromptFade()

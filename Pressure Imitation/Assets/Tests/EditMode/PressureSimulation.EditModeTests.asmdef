@@ -1,6 +1,6 @@
 {
     "name": "PressureSimulation.EditModeTests",
-    "references": ["PressureSimulation.Runtime"],
+    "references": ["PressureSimulation.Runtime", "Unity.TextMeshPro", "UnityEngine.UI"],
     "optionalUnityReferences": ["TestAssemblies"],
     "includePlatforms": ["Editor"],
     "autoReferenced": false

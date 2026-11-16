@@ -14,6 +14,7 @@ namespace Pressure
 
         private float updateTimer = 0f;
         private IKCSU260.Menu.MenuSystem _menuSystem;
+        private Laboratory.LabWorkbench _laboratory;
         public float SensorPressure { get; private set; }
         public float ReferencePressure { get; private set; }
         public bool HasSample { get; private set; }
@@ -22,9 +23,17 @@ namespace Pressure
         public float CurrentPressureMPa { get; private set; } // эталон в МПа
         public float CurrentCurrent    { get; private set; }  // ток ПД в мА
 
+        public void BindLaboratory(Laboratory.LabWorkbench workbench, IKCSU260.Menu.MenuSystem menu)
+        {
+            _laboratory = workbench; _menuSystem = menu;
+            if (pressureMeasurement == null) pressureMeasurement = FindObjectOfType<PressureMeasurement>(true);
+            if (pressureController == null) pressureController = FindObjectOfType<PressureController>(true);
+        }
+
         private void Start()
         {
-            _menuSystem = FindObjectOfType<IKCSU260.Menu.MenuSystem>();
+            if (_menuSystem == null) _menuSystem = FindObjectOfType<IKCSU260.Menu.MenuSystem>(true);
+            _laboratory = FindObjectOfType<Laboratory.LabWorkbench>();
             if (pressureController == null)
                 pressureController = FindObjectOfType<PressureController>();
 
@@ -33,6 +42,12 @@ namespace Pressure
 
             if (testSensorEmulator == null)
                 testSensorEmulator = FindObjectOfType<TestSensorEmulator>();
+        }
+
+        public void SampleImmediately()
+        {
+            updateTimer = Mathf.Max(updateTimer, updateInterval);
+            UpdatePressure();
         }
 
         public void UpdatePressure()
@@ -44,6 +59,21 @@ namespace Pressure
             {
                 // 1) Эталонное давление от стенда (МПа)
                 float pressureInMPa = pressureController.GetPressureInMPa();
+                if (_laboratory != null && _laboratory.Session != null)
+                {
+                    var session = _laboratory.Session;
+                    var definition = session.Definition;
+                    CurrentPressureMPa = pressureInMPa;
+                    HasSample = session.PneumaticConnected && session.ReferenceConnected;
+                    ReferencePressure = Laboratory.LabDefinition.Convert(pressureInMPa, "МПа", definition.Unit);
+                    SensorPressure = Laboratory.LabDefinition.Convert(_laboratory.SensorReadingMpa(pressureInMPa), "МПа", definition.Unit);
+                    CurrentCurrent = !definition.Mechanical && session.SignalConnected && session.CorrectPolarity ?
+                        Laboratory.LabDefinition.CurrentFromPressure(SensorPressure, definition.Lower, definition.Upper, "4-20 мА") : 0f;
+                    pressureMeasurement.SetPressure(pressureInMPa);
+                    pressureMeasurement.CurrentCurrent = CurrentCurrent;
+                    updateTimer = 0f;
+                    return;
+                }
                 CurrentPressureMPa = pressureInMPa;
 
                 // Передаём его в модуль измерения ИКСУ
@@ -60,7 +90,7 @@ namespace Pressure
                         !data.calibrationPoints[data.currentCalibrationStep].forwardCompleted;
                     SensorPressure = testSensorEmulator.GetTestSensorReading(ReferencePressure, data.testSensorUnit, forward);
                     float k = (SensorPressure - data.lowerLimit) / (data.upperLimit - data.lowerLimit);
-                    CurrentCurrent = 4f + 16f * k;
+                    CurrentCurrent = Laboratory.LabDefinition.CurrentFromPressure(SensorPressure, data.lowerLimit, data.upperLimit, data.outputSignal);
                     pressureMeasurement.CurrentCurrent = CurrentCurrent;
                     HasSample = true;
                 }

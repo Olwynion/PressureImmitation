@@ -32,6 +32,11 @@ namespace IKCSU260.Menu
         #endregion
 
         #region Public Properties
+        public global::Laboratory.LabWorkbench Workbench { get; private set; }
+        public void AttachWorkbench(global::Laboratory.LabWorkbench workbench) { Workbench = workbench; }
+        public global::Laboratory.LabSession Laboratory { get; private set; }
+        public string LastCalibrationMessage { get; private set; }
+        public bool LastSampleAccepted { get; private set; }
         public MenuNode CurrentNode => currentNode;
         public MenuNode SelectedChild => currentNode?.selectedChild;
         public bool IsInResultsMode => isInResultsMode;
@@ -48,7 +53,7 @@ namespace IKCSU260.Menu
         #region Initialization
         public void Initialize()
         {
-            mainController = FindObjectOfType<MainController.MainController>();
+            mainController = FindObjectOfType<MainController.MainController>(true);
             emulationData = new EmulationData();
             calibrationData = new CalibrationData();
             CreateMenuStructure();
@@ -92,7 +97,7 @@ namespace IKCSU260.Menu
             var pressureNode = new MenuNode("Давление");
             pressureNode.onSelect = () => 
             {
-                var controller = FindObjectOfType<MainController.MainController>();
+                var controller = FindObjectOfType<MainController.MainController>(true);
                 if (controller) controller.StartPressureMeasurement();
                 else Debug.LogError("MainController not found!");
             };
@@ -137,9 +142,22 @@ namespace IKCSU260.Menu
 
         private void CreateCalibrationMenu(MenuNode parent)
         {
-            var mc = FindObjectOfType<MainController.MainController>();
+            var mc = FindObjectOfType<MainController.MainController>(true);
             if (!mc) return;
             
+            var laboratoryNode = new MenuNode("laboratory", "Лабораторная работа");
+            foreach (global::Laboratory.LabKind kind in Enum.GetValues(typeof(global::Laboratory.LabKind)))
+            {
+                var selected = kind;
+                var definition = global::Laboratory.LabDefinition.Get(selected);
+                AddActionNode(laboratoryNode, "lab_" + definition.Number, definition.Number + ". " + definition.Title, () =>
+                {
+                    var workbench = Workbench;
+                    if (workbench != null) workbench.Select(selected);
+                    else SelectLaboratory(selected);
+                });
+            }
+            parent.AddChild(laboratoryNode);
             // 1. Тип датчика
             var typeNode = new MenuNode("Тип датчика", "Поверяемый датчик");
             AddActionNode(typeNode, "Электронный ПД", () => calibrationData.testSensorType = "Электронный ПД");
@@ -148,6 +166,7 @@ namespace IKCSU260.Menu
 
             // 2. Единицы эталона
             var refUnitNode = new MenuNode("Эталонный датчик", "Эталонный датчик");
+            AddActionNode(refUnitNode, "кПа", () => calibrationData.refSensorUnit = "кПа");
             AddActionNode(refUnitNode, "МПа", () => calibrationData.refSensorUnit = "МПа");
             AddActionNode(refUnitNode, "кгс/см²", () => calibrationData.refSensorUnit = "кгс/см²");
             AddActionNode(refUnitNode, "psi", () => calibrationData.refSensorUnit = "psi");
@@ -156,6 +175,7 @@ namespace IKCSU260.Menu
 
             // 3. Единицы ПД
             var testUnitNode = new MenuNode("Единицы поверяемого");
+            AddActionNode(testUnitNode, "кПа", () => calibrationData.testSensorUnit = "кПа");
             AddActionNode(testUnitNode, "кгс/см²", () => calibrationData.testSensorUnit = "кгс/см²");
             AddActionNode(testUnitNode, "МПа", () => calibrationData.testSensorUnit = "МПа");
             AddActionNode(testUnitNode, "bar", () => calibrationData.testSensorUnit = "bar");
@@ -167,7 +187,7 @@ namespace IKCSU260.Menu
             AddActionNode(signalNode, "4-20 мА", () => calibrationData.outputSignal = "4-20 мА");
             AddActionNode(signalNode, "0-20 мА", () => calibrationData.outputSignal = "0-20 мА");
             AddActionNode(signalNode, "0-5 мА", () => calibrationData.outputSignal = "0-5 мА");
-            AddActionNode(signalNode, "0-10 В", () => calibrationData.outputSignal = "0-10 В");
+
             parent.AddChild(signalNode);
             
             var rangeNode = new MenuNode("calib_range", "Пределы диапазона");
@@ -182,7 +202,7 @@ namespace IKCSU260.Menu
             resultsNode.onSelect = () => {
                 EnterResultsMode();
                 
-                var controller = FindObjectOfType<MainController.MainController>();
+                var controller = FindObjectOfType<MainController.MainController>(true);
                 if (controller != null)
                 {
                     controller.RenderMenu();
@@ -197,7 +217,7 @@ namespace IKCSU260.Menu
 
         private void CreateSettingsMenu(MenuNode parent)
         {
-            var mc = FindObjectOfType<MainController.MainController>();
+            var mc = FindObjectOfType<MainController.MainController>(true);
             if (!mc) return;
 
             AddActionNode(parent, "Average", "Усреднение", mc.EnterSetupAverage);
@@ -228,7 +248,7 @@ namespace IKCSU260.Menu
 
         private void CreateArchiveMenu(MenuNode parent)
         {
-            var mc = FindObjectOfType<MainController.MainController>();
+            var mc = FindObjectOfType<MainController.MainController>(true);
             AddActionNode(parent, "ArchiveView", "Просмотр", () => mc?.EnterArchiveList());
             AddActionNode(parent, "ArchiveClear", "Стереть все", () => 
             {
@@ -427,63 +447,75 @@ namespace IKCSU260.Menu
         #endregion
 
         #region Calibration Logic
+        public void SelectLaboratory(global::Laboratory.LabKind kind)
+        {
+            Laboratory = new global::Laboratory.LabSession(global::Laboratory.LabDefinition.Get(kind));
+            var definition = Laboratory.Definition;
+            calibrationData = new CalibrationData
+            {
+                testSensorType = definition.Mechanical ? "Механический ПД" : "Электронный ПД",
+                refSensorUnit = definition.ReferenceUnit, testSensorUnit = definition.Unit,
+                outputSignal = "4-20 мА", lowerLimit = definition.Lower, upperLimit = definition.Upper
+            };
+            ExitResultsMode();
+        }
+
+        public bool LaboratorySettingsMatch()
+        {
+            if (Laboratory == null) return true;
+            var d = Laboratory.Definition;
+            return calibrationData.testSensorType == (d.Mechanical ? "Механический ПД" : "Электронный ПД") &&
+                calibrationData.refSensorUnit == d.ReferenceUnit && calibrationData.testSensorUnit == d.Unit &&
+                (d.Mechanical || calibrationData.outputSignal == "4-20 мА") &&
+                Mathf.Approximately(calibrationData.lowerLimit, d.Lower) && Mathf.Approximately(calibrationData.upperLimit, d.Upper);
+        }
+
         public void StartCalibrationProcess()
         {
             float span = calibrationData.upperLimit - calibrationData.lowerLimit;
-            if (span <= 0f || float.IsNaN(span) || float.IsInfinity(span)) return;
-            calibrationData.ResetCalibration();
-            
-            // Генерация точек (упрощено: 7 точек включая границы)
-            float range = calibrationData.upperLimit - calibrationData.lowerLimit;
-            for (int i = 0; i < 7; i++)
+            if (span <= 0f || !global::Laboratory.LabDefinition.Finite(span)) return;
+            if (Laboratory != null)
             {
-                float pressure = calibrationData.lowerLimit + (range * i / 6f);
-                calibrationData.calibrationPoints.Add(new CalibrationPoint { targetPressure = pressure });
+                if (!LaboratorySettingsMatch()) { LastCalibrationMessage = "Настройки ИКСУ не соответствуют выбранной работе"; return; }
+                if (!Laboratory.Begin()) { LastCalibrationMessage = Laboratory.Message; return; }
             }
-
+            calibrationData.ResetCalibration();
+            int count = Laboratory != null ? Laboratory.Definition.PointCount : 7;
+            for (int i = 0; i < count; i++)
+                calibrationData.calibrationPoints.Add(new CalibrationPoint { targetPressure = Laboratory != null ?
+                    Laboratory.Definition.Target(i) : calibrationData.lowerLimit + span * i / 6f });
             calibrationData.isCalibrationActive = true;
-            Debug.Log($"Calibration started. Points: {calibrationData.calibrationPoints.Count}");
+            LastCalibrationMessage = "Поверка начата";
         }
 
         public void SetCalibrationValue(float refVal, float testVal)
         {
-            if (!calibrationData.isCalibrationActive || 
-                calibrationData.currentCalibrationStep >= calibrationData.calibrationPoints.Count) return;
-
-            var pt = calibrationData.calibrationPoints[calibrationData.currentCalibrationStep];
+            LastSampleAccepted = false;
+            if (!calibrationData.isCalibrationActive || calibrationData.currentCalibrationStep < 0 ||
+                calibrationData.currentCalibrationStep >= calibrationData.calibrationPoints.Count ||
+                !global::Laboratory.LabDefinition.Finite(refVal) || !global::Laboratory.LabDefinition.Finite(testVal)) return;
             float range = calibrationData.upperLimit - calibrationData.lowerLimit;
-            if (range <= 0f || float.IsNaN(range) || float.IsInfinity(range)) return;
-
+            if (range <= 0f || !global::Laboratory.LabDefinition.Finite(range)) return;
+            if (Laboratory != null && !Laboratory.Record(refVal, testVal)) { LastCalibrationMessage = Laboratory.Message; return; }
+            var pt = calibrationData.calibrationPoints[calibrationData.currentCalibrationStep];
             if (!pt.forwardCompleted)
             {
-                pt.referenceValueForward = refVal;
-                pt.testValueForward = testVal;
-                pt.forwardError = Mathf.Abs(testVal - refVal);
-                pt.forwardCompleted = true;
-
-                calibrationData.currentCalibrationStep++;
-                if (calibrationData.currentCalibrationStep >= calibrationData.calibrationPoints.Count)
-                {
-                    calibrationData.currentCalibrationStep = calibrationData.calibrationPoints.Count - 1;
-                }
+                pt.referenceValueForward = refVal; pt.testValueForward = testVal;
+                pt.forwardError = Mathf.Abs(testVal - refVal); pt.forwardCompleted = true;
+                calibrationData.currentCalibrationStep = Mathf.Min(calibrationData.currentCalibrationStep + 1, calibrationData.calibrationPoints.Count - 1);
             }
             else if (!pt.backwardCompleted)
             {
-                pt.referenceValueBackward = refVal;
-                pt.testValueBackward = testVal;
+                pt.referenceValueBackward = refVal; pt.testValueBackward = testVal;
                 pt.backwardError = Mathf.Abs(testVal - refVal);
-                
                 pt.variation = Mathf.Abs(pt.testValueForward - pt.testValueBackward) / range * 100f;
                 pt.relativeError = Mathf.Max(pt.forwardError, pt.backwardError) / range * 100f;
-                
                 pt.backwardCompleted = true;
                 calibrationData.currentCalibrationStep--;
-
-                if (calibrationData.currentCalibrationStep < 0)
-                {
-                    calibrationData.isCalibrationActive = false;
-                }
+                if (calibrationData.currentCalibrationStep < 0) calibrationData.isCalibrationActive = false;
             }
+            LastSampleAccepted = true;
+            LastCalibrationMessage = Laboratory != null ? Laboratory.Message : "Точка записана";
         }
         #endregion
 
@@ -529,13 +561,14 @@ namespace IKCSU260.Menu
             // Page 1: Header
             var sb1 = new StringBuilder();
             sb1.AppendLine("ПРОТОКОЛ ПОВЕРКИ");
-            sb1.AppendLine($"Датчик: {calibrationData.testSensorType}");
+            sb1.AppendLine(Laboratory != null ? "ЛР " + Laboratory.Definition.Number + " " + Laboratory.Definition.Instrument : $"Датчик: {calibrationData.testSensorType}");
             sb1.AppendLine($"Диапаз: {calibrationData.lowerLimit:0.##}..{calibrationData.upperLimit:0.##} {calibrationData.testSensorUnit}");
-            sb1.AppendLine($"Выход:  {calibrationData.outputSignal}");
+            sb1.AppendLine(Laboratory != null && Laboratory.Definition.Mechanical ? "Выход: стрелка" : $"Выход:  {calibrationData.outputSignal}");
             resultPages.Add(sb1.ToString());
 
             // Helper for table rows
-            float span = Mathf.Max(Mathf.Abs(calibrationData.upperLimit - calibrationData.lowerLimit), 1f);
+            float span = calibrationData.upperLimit - calibrationData.lowerLimit;
+            if (!(span > 0f)) { resultPages.Add("Неверный диапазон"); return; }
             
             // На физическом LCD каждая точка занимает собственную читаемую страницу.
             foreach (var p in calibrationData.calibrationPoints)
@@ -564,9 +597,19 @@ namespace IKCSU260.Menu
             var sbFinal = new StringBuilder();
             sbFinal.AppendLine("[ИТОГ]");
             sbFinal.AppendLine($"Макс.Погр:  {maxGamma:F2}%");
-            sbFinal.AppendLine($"Класс точн: {defaultAccuracyClass:F1}");
+            float accuracy = Laboratory != null ? Laboratory.Definition.Accuracy : defaultAccuracyClass;
+            float maxVariation = 0;
+            bool complete = true;
+            foreach (var point in calibrationData.calibrationPoints)
+            {
+                complete &= point.forwardCompleted && point.backwardCompleted;
+                if (point.backwardCompleted) maxVariation = Mathf.Max(maxVariation, point.variation);
+            }
+            complete &= Laboratory == null || Laboratory.Complete;
+            sbFinal.AppendLine($"Макс.вар: {maxVariation:F2}%");
+            sbFinal.AppendLine($"Допуск: {accuracy:0.##}%");
             sbFinal.AppendLine("-----------------------");
-            sbFinal.AppendLine(maxGamma <= defaultAccuracyClass ? "РЕЗУЛЬТАТ: ГОДЕН" : "РЕЗУЛЬТАТ: БРАК");
+            sbFinal.AppendLine(!complete ? "НЕ ЗАВЕРШЕНО" : Mathf.Max(maxGamma, maxVariation) <= accuracy ? "РЕЗУЛЬТАТ: ГОДЕН" : "РЕЗУЛЬТАТ: НЕ ГОДЕН");
             resultPages.Add(sbFinal.ToString());
         }
         #endregion

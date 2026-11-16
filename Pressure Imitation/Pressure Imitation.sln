@@ -1,6 +1,12 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 11.00
 # Visual Studio 2010
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PressureSimulation.Runtime", "PressureSimulation.Runtime.csproj", "{21c9d933-9b7e-7936-170d-b13a26ce239c}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PressureSimulation.EditModeTests", "PressureSimulation.EditModeTests.csproj", "{362ab0c4-ac43-4b63-d123-af6a4eda4430}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PressureSimulation.QuickOutline", "PressureSimulation.QuickOutline.csproj", "{563668e7-5bf4-0bc0-7248-3a547a9a2b36}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Assembly-CSharp", "Assembly-CSharp.csproj", "{723ad707-9a68-cecb-c6cd-d0606a331473}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tests", "Tests.csproj", "{7787aa40-a2a8-9de7-948d-4d62ce1e2d22}"
@@ -10,6 +16,12 @@ Global
 		Debug|Any CPU = Debug|Any CPU
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{21c9d933-9b7e-7936-170d-b13a26ce239c}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{21c9d933-9b7e-7936-170d-b13a26ce239c}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{362ab0c4-ac43-4b63-d123-af6a4eda4430}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{362ab0c4-ac43-4b63-d123-af6a4eda4430}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{563668e7-5bf4-0bc0-7248-3a547a9a2b36}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{563668e7-5bf4-0bc0-7248-3a547a9a2b36}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{723ad707-9a68-cecb-c6cd-d0606a331473}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{723ad707-9a68-cecb-c6cd-d0606a331473}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{7787aa40-a2a8-9de7-948d-4d62ce1e2d22}.Debug|Any CPU.ActiveCfg = Debug|Any CPU

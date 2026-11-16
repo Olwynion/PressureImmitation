@@ -38,6 +38,25 @@ public class ValveController : MonoBehaviour, IInteractable
     private Quaternion _initialHandleRotation;
     private float _promptTimer;
     
+    private bool _laboratoryBranch, _laboratoryLocked, _visualOriginSet;
+    public bool IsLaboratoryBranch => _laboratoryBranch;
+    public bool IsLaboratoryLocked => _laboratoryLocked;
+    public void SetClosureDegree(float closure) { valvePosition = _laboratoryLocked ? 100f : Mathf.Clamp01(closure) * 100f; }
+    public void ConfigureLaboratoryBranch(Transform handle)
+    {
+        _laboratoryBranch = true;
+        valveHandle = handle;
+        if (!_visualOriginSet)
+        {
+            _initialHandleRotation = handle.localRotation * Quaternion.Inverse(Quaternion.Euler(currentRotationAngle, 0f, 0f));
+            _visualOriginSet = true;
+        }
+    }
+    public void SetLaboratoryIsolation(bool locked)
+    {
+        _laboratoryLocked = locked;
+        if (locked) { SetClosureDegree(1f); StopInteraction(); }
+    }
     public float ValvePosition => valvePosition;
     public bool IsPipeValve => isPipeValve;
     public bool IsPumpValve => isPumpValve;
@@ -56,7 +75,7 @@ public class ValveController : MonoBehaviour, IInteractable
         if (outline == null)
             outline = gameObject.AddComponent<Outline>();
 
-        if (valveHandle != null)
+        if (valveHandle != null && !_visualOriginSet)
             _initialHandleRotation = valveHandle.localRotation * Quaternion.Inverse(Quaternion.Euler(currentRotationAngle, 0f, 0f));
         UpdateVisuals();
     }
@@ -75,6 +94,7 @@ public class ValveController : MonoBehaviour, IInteractable
     
     private void HandleRotationInput()
     {
+        if (_laboratoryLocked) return;
         if (Input.GetKey(SettingsManager.valveRotateLeft))
         {
             valvePosition = Mathf.Clamp(valvePosition - rotationSpeed * Time.deltaTime, 0f, 100f);
@@ -112,6 +132,7 @@ public class ValveController : MonoBehaviour, IInteractable
     
     private void EnterInteractionMode()
     {
+        if (_laboratoryLocked) return;
         isInteracting = true;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
@@ -211,6 +232,7 @@ public class ValveController : MonoBehaviour, IInteractable
     
     public string GetInteractionPrompt()
     {
+        if (_laboratoryLocked) return "Ветвь закрыта автоматически: прибор не участвует в выбранной ЛР";
         if (isInteracting)
             return $"вентиль {Mathf.RoundToInt(valvePosition)}% | {SettingsManager.valveRotateLeft}:откр, {SettingsManager.valveRotateRight}:закр | Esc:выход";
         return $"{interactionPrompt} ({SettingsManager.interactKey}) - позиция {Mathf.RoundToInt(valvePosition)}%";

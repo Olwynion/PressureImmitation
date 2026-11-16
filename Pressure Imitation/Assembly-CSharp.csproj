@@ -46,53 +46,27 @@
     <Analyzer Include="C:\Program Files\Unity 2023.2.20f1\Editor\Data\Tools\Unity.SourceGenerators\Unity.UIToolkit.SourceGenerator.dll" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="Assets\Scripts\UI\SettingsManager.cs" />
-    <Compile Include="Assets\Tests\EditMode\TestDeviceSettings.cs" />
-    <Compile Include="Assets\Scripts\UI\MainMenu.cs" />
-    <Compile Include="Assets\Scripts\IKCSU260\Input\InputHandler.cs" />
-    <Compile Include="Assets\Scripts\IKCSU260\Menu\IKCSU260_MenuSystem.cs" />
-    <Compile Include="Assets\QuickOutline\Scripts\Outline.cs" />
-    <Compile Include="Assets\Scripts\IKCSU260\Input\UIInputExtensions.cs" />
-    <Compile Include="Assets\Scripts\IKCSU260\Display\DisplayUIExtensions.cs" />
-    <Compile Include="Assets\Scripts\Pressure\PressureMeasurement.cs" />
-    <Compile Include="Assets\Scripts\3D\PumpController.cs" />
     <Compile Include="Assets\Phoenix3D\P3D_Wallpaper_Carpet_and_CurtainFabric_Materials_Pack\Scripts\MaterialSwithcer.cs" />
-    <Compile Include="Assets\Tests\EditMode\TestPressureMeasurement.cs" />
     <Compile Include="Assets\Phoenix3D\P3D_Wallpaper_Carpet_and_CurtainFabric_Materials_Pack\Scripts\OpenURL.cs" />
-    <Compile Include="Assets\Scripts\IKCSU260\MainController\IKCSU260_MainController.cs" />
-    <Compile Include="Assets\Scripts\Pressure\PressureDataBridge.cs" />
-    <Compile Include="Assets\Scripts\Controllers\ValveController.cs" />
-    <Compile Include="Assets\Scripts\Controllers\ValueManager.cs" />
-    <Compile Include="Assets\Tests\EditMode\TestMenuNode.cs" />
-    <Compile Include="Assets\Scripts\IKCSU260\TestSensor\TestSensorEmulator.cs" />
-    <Compile Include="Assets\Scripts\IKCSU260\Display\DisplayManager.cs" />
     <Compile Include="Assets\Image.cs" />
-    <Compile Include="Assets\Tests\EditMode\TestSettingsManager.cs" />
-    <Compile Include="Assets\Scripts\Controllers\FirstPersonCameraController.cs" />
-    <Compile Include="Assets\Scripts\3D\InteractionSystem.cs" />
-    <Compile Include="Assets\Scripts\3D\UIDebugger.cs" />
-    <Compile Include="Assets\Scripts\IKCSU260\Display\DisplayStringUtils.cs" />
-    <Compile Include="Assets\Tests\EditMode\TestDisplayStringUtils.cs" />
-    <Compile Include="Assets\Tests\EditMode\TestCalibrationData.cs" />
-    <Compile Include="Assets\Tests\EditMode\TestCalibrationLogic.cs" />
-    <Compile Include="Assets\Scripts\UI\SettingsPanel.cs" />
-    <Compile Include="Assets\Scripts\3D\IKSU_UI_Controller.cs" />
-    <Compile Include="Assets\Scripts\3D\IInteractable.cs" />
-    <Compile Include="Assets\Scripts\Controllers\PressureController.cs" />
-    <Compile Include="Assets\Scripts\UI\PauseMenu.cs" />
-    <Compile Include="Assets\Scripts\3D\PlayerController.cs" />
+    <Compile Include="Assets\UI\Metrology\MetrologyUITheme.cs" />
     <Compile Include="Assets\Phoenix3D\P3D_Wallpaper_Carpet_and_CurtainFabric_Materials_Pack\Scripts\FlashText.cs" />
-    <Compile Include="Assets\Scripts\3D\IKSU_260.cs" />
     <None Include="Assets\TextMesh Pro\Shaders\TMPro.cginc" />
     <None Include="Assets\TextMesh Pro\Shaders\TMP_SDF-Mobile Overlay.shader" />
     <None Include="Assets\TextMesh Pro\Shaders\TMP_SDF-Mobile-2-Pass.shader" />
     <None Include="Assets\Nice Materials Pack 2\Shaders\ScratchedWood.shader" />
+    <None Include="Assets\UI\Metrology\theme.json" />
     <None Include="Assets\TextMesh Pro\Shaders\TMP_Bitmap.shader" />
     <None Include="Assets\Nice Materials Pack 2\Shaders\PaintedWall.shader" />
     <None Include="Assets\Nice Materials Pack 2\Shaders\Stone Tile.shader" />
+    <None Include="Assets\UI\Metrology\Fonts\IBMPlexSansCondensed\OFL.txt" />
+    <None Include="Assets\UI\Metrology\Fonts\IBMPlexMono\OFL.txt" />
+    <None Include="Assets\3D models\VisualEnhanced\PUMP_VISUAL.materials.json" />
     <None Include="Assets\TextMesh Pro\Shaders\TMPro_Mobile.cginc" />
+    <None Include="Assets\UI\Metrology\Fonts\TMP_CHARACTER_SET.txt" />
     <None Include="Assets\TextMesh Pro\Shaders\TMP_SDF SSD.shader" />
     <None Include="Assets\QuickOutline\Resources\Shaders\OutlineMask.shader" />
+    <None Include="Assets\UI\Metrology\Fonts\IBMPlexSans\OFL.txt" />
     <None Include="Assets\TextMesh Pro\Shaders\TMP_SDF-Surface-Mobile.shader" />
     <None Include="Assets\Nice Materials Pack 2\Shaders\Lino.shader" />
     <None Include="Assets\TextMesh Pro\Shaders\SDFFunctions.hlsl" />
@@ -106,15 +80,17 @@
     <None Include="Assets\TextMesh Pro\Shaders\TMPro_Properties.cginc" />
     <None Include="Assets\QuickOutline\Readme.txt" />
     <None Include="Assets\TextMesh Pro\Shaders\TMPro_Surface.cginc" />
+    <None Include="Assets\3D models\VisualEnhanced\TRAINING_STAND_VISUAL.materials.json" />
     <None Include="Assets\TextMesh Pro\Resources\LineBreaking Following Characters.txt" />
     <None Include="Assets\Nice Materials Pack 2\Shaders\Processed Leather.shader" />
-    <None Include="Assets\Scripts\3D\OutlineStandard.shader" />
     <None Include="Assets\TextMesh Pro\Shaders\TMP_SDF-Mobile Masking.shader" />
     <None Include="Assets\Nice Materials Pack 2\Shaders\Cloth.shader" />
     <None Include="Assets\Nice Materials Pack 2\Shaders\Carpet.shader" />
+    <None Include="Assets\Laboratory Guide.txt" />
     <None Include="Assets\Nice Materials Pack 2\Shaders\Concrete Wall.shader" />
     <None Include="Assets\TextMesh Pro\Shaders\TMP_SDF Overlay.shader" />
     <None Include="Assets\TextMesh Pro\Shaders\TMP_Bitmap-Mobile.shader" />
+    <None Include="Assets\3D models\VisualEnhanced\IKSU_260_VISUAL.materials.json" />
     <None Include="Assets\QuickOutline\Resources\Shaders\OutlineFill.shader" />
     <None Include="Assets\TextMesh Pro\Fonts\LiberationSans - OFL.txt" />
     <None Include="Assets\TextMesh Pro\Shaders\TMP_SDF-Mobile.shader" />
@@ -900,6 +876,14 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="PressureSimulation.QuickOutline.csproj">
+      <Project>{563668e7-5bf4-0bc0-7248-3a547a9a2b36}</Project>
+      <Name>PressureSimulation.QuickOutline</Name>
+    </ProjectReference>
+    <ProjectReference Include="PressureSimulation.Runtime.csproj">
+      <Project>{21c9d933-9b7e-7936-170d-b13a26ce239c}</Project>
+      <Name>PressureSimulation.Runtime</Name>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <!-- To modify your build process, add your task inside one of the targets below and uncomment it.

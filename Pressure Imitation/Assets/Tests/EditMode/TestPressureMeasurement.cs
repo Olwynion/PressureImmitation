@@ -46,17 +46,15 @@ public class TestPressureMeasurement
     }
 
     [Test]
-    public void ConvertPressure_UnknownFromUnit_ReturnsValue()
+    public void ConvertPressure_UnknownFromUnit_IsRejected()
     {
-        float result = _pm.ConvertPressure(5f, "unknown", "МПа");
-        Assert.AreEqual(5f, result);
+        Assert.Throws<System.ArgumentException>(() => _pm.ConvertPressure(5f, "unknown", "МПа"));
     }
 
     [Test]
-    public void ConvertPressure_UnknownToUnit_ReturnsValue()
+    public void ConvertPressure_UnknownToUnit_IsRejected()
     {
-        float result = _pm.ConvertPressure(5f, "МПа", "unknown");
-        Assert.AreEqual(5f, result);
+        Assert.Throws<System.ArgumentException>(() => _pm.ConvertPressure(5f, "МПа", "unknown"));
     }
 
     [Test]
@@ -78,6 +76,8 @@ public class TestPressureMeasurement
         Assert.AreEqual("bar", _pm.GetCurrentUnit());
         _pm.CycleUnits();
         Assert.AreEqual("psi", _pm.GetCurrentUnit());
+        _pm.CycleUnits();
+        Assert.AreEqual("кПа", _pm.GetCurrentUnit());
         _pm.CycleUnits();
         Assert.AreEqual("МПа", _pm.GetCurrentUnit());
     }
@@ -101,7 +101,7 @@ public class TestPressureMeasurement
     public void GetAllUnits_ReturnsCommaSeparatedList()
     {
         string units = _pm.GetAllUnits();
-        Assert.AreEqual("МПа,кгс/см²,bar,psi", units);
+        Assert.AreEqual("МПа,кгс/см²,bar,psi,кПа", units);
     }
 
     // --- IsPressureInRange ---

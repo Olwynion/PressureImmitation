@@ -5,7 +5,7 @@ using IKCSU260.Menu;
 public class PressureMeasurement : MonoBehaviour
 {
     [Header("Settings")]
-    [SerializeField] private string[] pressureUnits = { "МПа", "кгс/см²", "bar", "psi" };
+    [SerializeField] private string[] pressureUnits = { "МПа", "кгс/см²", "bar", "psi", "кПа" };
     [SerializeField] private MenuSystem menuSystem; // Ссылка на меню
 
     // --- Внутренние данные ---
@@ -42,6 +42,11 @@ public class PressureMeasurement : MonoBehaviour
 
     public void Initialize()
     {
+        if (System.Array.IndexOf(pressureUnits, "кПа") < 0)
+        {
+            System.Array.Resize(ref pressureUnits, pressureUnits.Length + 1);
+            pressureUnits[pressureUnits.Length - 1] = "кПа";
+        }
         currentUnitIndex = 0;
         _rawPressure = 0f;
         pressureBuffer.Clear(); _pressureSum = 0f;
@@ -116,15 +121,14 @@ public class PressureMeasurement : MonoBehaviour
     public void AddPressure(float pressureInMPa)
     {
         _rawPressure += pressureInMPa;
-        if (_rawPressure < 0) _rawPressure = 0;
+        _rawPressure = Mathf.Max(-0.088f, _rawPressure);
         pressureBuffer.Clear(); _pressureSum = 0f;
         pressureBuffer.Enqueue(_rawPressure); _pressureSum += _rawPressure;
     }
 
     public void ReleasePressure(float pressureInMPa)
     {
-        _rawPressure -= pressureInMPa;
-        if (_rawPressure < 0) _rawPressure = 0;
+        _rawPressure = Mathf.MoveTowards(_rawPressure, 0f, Mathf.Abs(pressureInMPa));
         pressureBuffer.Clear(); _pressureSum = 0f;
         pressureBuffer.Enqueue(_rawPressure); _pressureSum += _rawPressure;
     }
@@ -185,19 +189,7 @@ public class PressureMeasurement : MonoBehaviour
     // Универсальный конвертер (используется и тут, и в MainController)
     public float ConvertPressure(float value, string fromUnit, string toUnit)
     {
-        // 1. В МПа
-        float valMPa = value;
-        if (fromUnit == "кгс/см²" || fromUnit == "кгс/см2") valMPa = value * 0.0980665f;
-        else if (fromUnit == "bar") valMPa = value * 0.1f;
-        else if (fromUnit == "psi") valMPa = value * 0.00689476f;
-        
-        // 2. В Целевую
-        if (toUnit == "МПа") return valMPa;
-        if (toUnit == "кгс/см²" || toUnit == "кгс/см2") return valMPa * 10.1972f;
-        if (toUnit == "bar") return valMPa * 10f;
-        if (toUnit == "psi") return valMPa * 145.038f;
-        
-        return valMPa;
+        return Laboratory.LabDefinition.Convert(value, fromUnit, toUnit);
     }
 
     private float ConvertToCurrentUnit(float pressureInMPa)

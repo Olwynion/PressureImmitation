@@ -13,6 +13,13 @@ namespace ThreeD
         private LineRenderer _line;
         private Vector3[] _lastAnchors, _points;
 
+        public Transform[] GetAnchors() => _anchors == null ? new Transform[0] : (Transform[])_anchors.Clone();
+        public void SetAnchors(Transform[] anchors)
+        {
+            _anchors = anchors;
+            Refresh(true);
+        }
+
         private void OnEnable() { _line = GetComponent<LineRenderer>(); Refresh(true); }
         private void LateUpdate() { Refresh(false); }
 

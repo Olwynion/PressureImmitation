@@ -43,6 +43,8 @@ public class PressureController : MonoBehaviour
     [SerializeField] private float pressureScale = 0.1f;
     [SerializeField] private bool useMPa = true;
 
+    public bool VacuumMode { get; private set; }
+    private bool _laboratoryMode;
     private float targetNumber = 0f;
     private bool isAnimating = false;
     private float _animStartValue;
@@ -118,10 +120,10 @@ public class PressureController : MonoBehaviour
     private void HandlePressureFlow()
     {
         float pipeLeakage = CalculatePipeLeakage();
-        if (pipeLeakage > 0.01f && currentNumber > minValue)
+        if (pipeLeakage > 0.01f && Mathf.Abs(currentNumber) > 0f)
         {
             float pressureLoss = pipeLeakage * Time.deltaTime;
-            currentNumber = Mathf.Max(minValue, currentNumber - pressureLoss);
+            currentNumber = Mathf.MoveTowards(currentNumber, 0f, pressureLoss);
             targetNumber = currentNumber;
             UpdateText();
         }
@@ -131,7 +133,10 @@ public class PressureController : MonoBehaviour
     {
         float totalLeakage = 0f;
 
-        if (pipeValve != null && pipeValve.IsPipeValve)
+        if (_laboratoryMode && pumpValve != null)
+            return pumpValve.GetOpennessDegree() * baseLeakRate;
+
+        if (pipeValve != null && pipeValve.IsPipeValve && !pipeValve.IsLaboratoryBranch)
         {
             // Чем больше ОТКРЫТ клапан, тем больше утечка
             float openness = pipeValve.GetOpennessDegree();
@@ -167,7 +172,7 @@ public class PressureController : MonoBehaviour
         float baseRandomIncrease = Random.Range(minIncrease, maxIncrease);
         float actualIncrease = baseRandomIncrease * timeEfficiency * pumpValveEfficiency;
         
-        currentNumber = Mathf.Clamp(currentNumber + actualIncrease, minValue, maxValue);
+        currentNumber = Mathf.Clamp(currentNumber + (VacuumMode ? -actualIncrease : actualIncrease), minValue, maxValue);
         targetNumber = currentNumber;
         
         UpdateText();
@@ -208,15 +213,15 @@ public class PressureController : MonoBehaviour
     {
         if (numberText != null)
         {
-            numberText.text = currentNumber.ToString("F1") + " ед.";
+            numberText.text = _laboratoryMode ? (GetPressureInMPa() * 1000f).ToString("F1") + " кПа" : currentNumber.ToString("F1") + " ед.";
         }
     }
 
     public void ResetPressure()
     {
         isAnimating = false;
-        currentNumber = minValue;
-        targetNumber = minValue;
+        currentNumber = 0f;
+        targetNumber = 0f;
         lastPumpTime = Time.time;
         UpdateText();
     }
@@ -262,9 +267,40 @@ public class PressureController : MonoBehaviour
     
     public void ReleasePressure(float amount = 0.1f)
     {
-        currentNumber = Mathf.Max(minValue, currentNumber - amount);
+        currentNumber = Mathf.MoveTowards(currentNumber, 0f, Mathf.Abs(amount));
         targetNumber = currentNumber;
         UpdateText();
+    }
+
+    public void ConfigureLaboratory(bool vacuum)
+    {
+        _laboratoryMode = true;
+        useMPa = true; pressureScale = 0.001f;
+        minValue = vacuum ? -88f : 0f; maxValue = 600f;
+        minIncrease = 3f; maxIncrease = 12f; baseLeakRate = 15f;
+        VacuumMode = false;
+        if (pipeValve != null) pipeValve.SetClosureDegree(1f);
+        if (pumpValve != null) pumpValve.SetClosureDegree(1f);
+        ResetPressure();
+    }
+
+    public void SetVacuumMode(bool vacuum)
+    {
+        VacuumMode = _laboratoryMode && minValue < 0f && vacuum;
+    }
+
+    public void AdjustPressureMpa(float amount)
+    {
+        if (!Laboratory.LabDefinition.Finite(amount)) return;
+        float scale = pressureScale * (useMPa ? 1f : 0.0980665f);
+        if (scale <= 0f) return;
+        SetPressureDirectly(currentNumber + amount / scale);
+    }
+
+    public void VentTowardsZero(float mpa)
+    {
+        float scale = pressureScale * (useMPa ? 1f : 0.0980665f);
+        if (scale > 0f) ReleasePressure(Mathf.Abs(mpa) / scale);
     }
     
     public bool IsConnectedToPressureBridge()

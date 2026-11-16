@@ -85,9 +85,10 @@ namespace IKCSU260.MainController
         {
             if (pressureBridge == null) pressureBridge = FindObjectOfType<PressureDataBridge>();
             displayManager.Initialize();
-            menuSystem.Initialize();
+            if (menuSystem.CurrentNode == null) menuSystem.Initialize();
             inputHandler.Initialize();
             pressureMeasurement.Initialize();
+            if (Application.isPlaying) Laboratory.LabWorkbench.Ensure(menuSystem);
             
             // --- ПОЛНАЯ ОЧИСТКА ПРИ СТАРТЕ ---
             isPowerOn = false;
@@ -114,7 +115,7 @@ namespace IKCSU260.MainController
             inputHandler.OnSpecialButton += () => { };
             inputHandler.OnFastButton += HandleFastButton;
             inputHandler.OnDigitButton += HandleDigitButton;
-            inputHandler.OnMinusButton += () => { };
+            inputHandler.OnMinusButton += HandleMinusButton;
             inputHandler.OnShiftButton += HandleShiftButton;
         }
         #endregion
@@ -166,7 +167,9 @@ namespace IKCSU260.MainController
 
             if (currentState == AppState.Measurement)
             {
-                displayManager.DisplayText(pressureMeasurement.GetDisplayText(), true, false);
+                if (menuSystem.Laboratory != null && (pressureBridge == null || !pressureBridge.HasSample))
+                    displayManager.DisplayText("НЕТ СВЯЗИ\nПодключите эталон\nЖурнал [J]", false, false);
+                else displayManager.DisplayText(pressureMeasurement.GetDisplayText(), true, false);
             }
             else if (currentState == AppState.CalibrationProcess)
             {
@@ -325,6 +328,21 @@ namespace IKCSU260.MainController
                 return;
             }
 
+            var laboratory = menuSystem.Laboratory;
+            if (laboratory != null && (pressureBridge == null || !pressureBridge.HasSample))
+            {
+                displayManager.DisplayText("НЕТ СВЯЗИ\nПодключите эталон\nЖурнал [J]", false, false); return;
+            }
+            if (laboratory != null && laboratory.Phase == Laboratory.LabPhase.Hold)
+            {
+                displayManager.DisplayText($"ВЫДЕРЖКА\nЭт: {pressureBridge.ReferencePressure:0.###} {laboratory.Definition.Unit}\nПри {laboratory.Definition.HoldPressure} {laboratory.Definition.Unit}\n{laboratory.HoldElapsed:0}/300 с · ×{laboratory.TimeScale:0}", false, false);
+                displayManager.UpdateStatus("Выдержка непрерывная"); return;
+            }
+            if (laboratory != null && laboratory.Definition.Mechanical)
+            {
+                displayManager.DisplayText($"Поверка МПД\nТочка {laboratory.Index + 1}/{laboratory.Rows.Count} {(laboratory.IsBackward ? "ОБРАТНЫЙ" : "ПРЯМОЙ")}\nЗад: {laboratory.Target:0.###} {laboratory.Definition.Unit}\nЭт: {pressureMeasurement.ConvertPressure(pressureMeasurement.CurrentPressure, "МПа", laboratory.Definition.ReferenceUnit):0.###} {laboratory.Definition.ReferenceUnit}\nСтрелку → журнал [J]", false, false);
+                return;
+            }
             int stepIndex = Mathf.Clamp(calData.currentCalibrationStep, 0, calData.calibrationPoints.Count - 1);
             var pt = calData.calibrationPoints[stepIndex];
 
@@ -342,8 +360,7 @@ namespace IKCSU260.MainController
                 pt.targetPressure, calData.testSensorUnit, calData.refSensorUnit);
             
             float pSpan = calData.upperLimit - calData.lowerLimit;
-            float k = (_cachedSimulatedCurrent - 4f) / 16f;
-            float pMeas = calData.lowerLimit + pSpan * k;
+            float pMeas = Laboratory.LabDefinition.PressureFromCurrent(_cachedSimulatedCurrent, calData.lowerLimit, calData.upperLimit, calData.outputSignal);
 
             float absErr = Mathf.Abs(pMeas - cleanPressureInTestUnits);
             float errPercent = (Mathf.Abs(pSpan) > 0.0001f) ? (absErr / pSpan * 100f) : 0f;
@@ -359,7 +376,7 @@ namespace IKCSU260.MainController
                           $"Погр.:     {errPercent:F2}%\n";
 
             displayManager.DisplayText(text, false, false);
-            displayManager.UpdateStatus("Поверка активна");
+            displayManager.UpdateStatus(laboratory != null && !laboratory.ConnectionsReady ? "Проверьте соединения" : "Поверка активна");
         }
 
         private void UpdateSimulatedCurrent(
@@ -396,6 +413,8 @@ namespace IKCSU260.MainController
             else
             {
                 currentState = AppState.Off;
+                menuSystem.Laboratory?.Cancel();
+                menuSystem.GetCalibrationData().isCalibrationActive = false;
                 pressureMeasurement.StopMeasurement();
                 
                 // ПОЛНАЯ ОЧИСТКА ЭКРАНА
@@ -651,9 +670,11 @@ namespace IKCSU260.MainController
                     break;
                 case AppState.RangeSetup:
                 case AppState.CalibrationProcess:
+                    if (currentState == AppState.CalibrationProcess) menuSystem.Laboratory?.Cancel();
                     currentState = AppState.Calibration;
                     isEditingRange = false;
                     menuSystem.GetCalibrationData().isCalibrationActive = false;
+
                     RenderMenu();
                     break;
                 case AppState.Editing:
@@ -687,6 +708,13 @@ namespace IKCSU260.MainController
                 currentInput += digit.ToString();
                 if (currentState == AppState.RangeSetup) UpdateRangeSetupDisplay();
             }
+        }
+
+        private void HandleMinusButton()
+        {
+            if (currentState != AppState.RangeSetup && currentState != AppState.Editing) return;
+            currentInput = currentInput.StartsWith("-") ? currentInput.Substring(1) : "-" + currentInput;
+            if (currentState == AppState.RangeSetup) UpdateRangeSetupDisplay();
         }
 
         private void HandleShiftButton()
@@ -808,7 +836,7 @@ namespace IKCSU260.MainController
 
         private void HandleRangeSetupEnter()
         {
-            if (float.TryParse(currentInput, out float value))
+            if (float.TryParse(currentInput.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float value))
             {
                 var calData = menuSystem.GetCalibrationData();
                 if (editingUpperLimit)
@@ -844,47 +872,53 @@ namespace IKCSU260.MainController
 
         private void UpdateCalibrationPointsForNewRange(float lower, float upper)
         {
-            var calData = menuSystem.GetCalibrationData();
-            calData.calibrationPoints.Clear();
-            float range = upper - lower;
-            int pointsCount = 6;
-            for (int i = 0; i <= pointsCount; i++)
-            {
-                float p = lower + (range * i / (float)pointsCount);
-                calData.calibrationPoints.Add(new MenuSystem.CalibrationPoint { targetPressure = p });
-            }
+            // Точки создаются только общим процессом начала поверки.
+            menuSystem.GetCalibrationData().ResetCalibration();
         }
 
         private void StartCalibrationProcess()
         {
-            var limits = menuSystem.GetCalibrationData();
-            float span = limits.upperLimit - limits.lowerLimit;
-            if (span <= 0f || float.IsNaN(span) || float.IsInfinity(span)) return;
+            if (!isPowerOn) return;
+            menuSystem.StartCalibrationProcess();
+            if (!menuSystem.GetCalibrationData().isCalibrationActive)
+            {
+                displayManager.UpdateStatus(menuSystem.LastCalibrationMessage);
+                return;
+            }
             currentState = AppState.CalibrationProcess;
-            var calData = menuSystem.GetCalibrationData();
-            
-            if (calData.calibrationPoints == null) 
-                calData.calibrationPoints = new List<MenuSystem.CalibrationPoint>();
-            
-            UpdateCalibrationPointsForNewRange(calData.lowerLimit, calData.upperLimit);
-
-            calData.isCalibrationActive = true;
-            calData.currentCalibrationStep = 0;
             pressureMeasurement.StartMeasurement();
             UpdateCalibrationDisplay();
         }
 
+        public void RecordLaboratoryPoint() => RecordCalibrationPoint();
+
         private void RecordCalibrationPoint()
         {
             var calData = menuSystem.GetCalibrationData();
-            if (calData == null || !calData.isCalibrationActive) return;
-            if (calData.currentCalibrationStep >= calData.calibrationPoints.Count) return;
-
-            if (pressureBridge == null || !pressureBridge.HasSample) return;
+            if (calData == null || !calData.isCalibrationActive || currentState != AppState.CalibrationProcess) return;
+            if (pressureBridge != null) pressureBridge.SampleImmediately();
+            if (pressureBridge == null || !pressureBridge.HasSample) { displayManager.UpdateStatus("Нет связи с эталоном"); return; }
             float refVal = pressureBridge.ReferencePressure;
             float testVal = pressureBridge.SensorPressure;
+            var workbench = menuSystem.Workbench;
+            if (workbench != null && !workbench.ValidatePumpMode())
+            {
+                displayManager.UpdateStatus("Проверьте режим помпы в журнале [J]"); return;
+            }
+            if (menuSystem.Laboratory != null && menuSystem.Laboratory.Definition.Mechanical &&
+                (workbench == null || !workbench.TryManualReading(out testVal)))
+            {
+                displayManager.UpdateStatus("Введите показание стрелки в журнале [J]"); return;
+            }
             menuSystem.SetCalibrationValue(refVal, testVal);
+            if (menuSystem.LastSampleAccepted) workbench?.OnPointRecorded();
             UpdateCalibrationDisplay();
+            displayManager.UpdateStatus(menuSystem.LastCalibrationMessage);
+            if (!calData.isCalibrationActive)
+            {
+                currentState = AppState.Calibration;
+                menuSystem.EnterResultsMode(); RenderMenu();
+            }
         }
         #endregion
 
@@ -892,11 +926,13 @@ namespace IKCSU260.MainController
         public void StartCalibration() => StartCalibrationProcess();
         public void StopCalibration()
         {
-            currentState = AppState.Calibration;
+            menuSystem.Laboratory?.Cancel();
+            currentState = isPowerOn ? AppState.Calibration : AppState.Off;
             menuSystem.GetCalibrationData().isCalibrationActive = false;
             pressureMeasurement.StopMeasurement();
         }
         public bool IsCalibrationActive() => menuSystem.GetCalibrationData()?.isCalibrationActive ?? false;
+        public bool IsPowered => isPowerOn;
         public AppState GetCurrentState() => currentState;
         #endregion
         

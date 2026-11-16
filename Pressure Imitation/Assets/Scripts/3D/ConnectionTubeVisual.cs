@@ -18,6 +18,7 @@ namespace ThreeD
             _source.enabled = false;
             _mesh = new Mesh { name = "Flexible round tube", hideFlags = HideFlags.HideAndDontSave };
             _mesh.MarkDynamic();
+            _count = 0;
             GetComponent<MeshFilter>().sharedMesh = _mesh;
             GetComponent<MeshRenderer>().sharedMaterial = _source.sharedMaterial;
             Rebuild(true);

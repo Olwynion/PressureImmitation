@@ -169,6 +169,8 @@ public class InteractionSystem : MonoBehaviour
         if (Physics.Raycast(ray, out hit, interactionRange, interactableLayer))
         {
             IInteractable interactable = hit.collider.GetComponent<IInteractable>();
+            if (hit.collider.TryGetComponent<ValveController>(out var branchValve) && branchValve.IsLaboratoryBranch)
+                interactable = branchValve;
             
             if (interactable != null)
             {

@@ -75,7 +75,9 @@ public class TestLaboratoryFaults
             Assert.AreEqual(fault == LabFault.Healthy ? "ГОДЕН" : "НЕ ГОДЕН", session.Verdict, kind + " " + fault);
             string completed = session.ExportCsv();
             Assert.IsFalse(session.SetFault(fault == LabFault.Healthy ? LabFault.ZeroShift : LabFault.Healthy));
-            Assert.AreEqual(completed, session.ExportCsv(), "Завершённый протокол нельзя переписать выбором дефекта");
+            Assert.AreEqual(completed.Split(new[] { "Журнал действий" }, StringSplitOptions.None)[0],
+                session.ExportCsv().Split(new[] { "Журнал действий" }, StringSplitOptions.None)[0],
+                "Попытка смены дефекта может попасть в журнал, но не меняет измерения и состояние прибора");
             if (fault == LabFault.HighVariation)
             {
                 Assert.LessOrEqual(session.MaximumGamma, d.Accuracy, "Вариация должна выявляться отдельно от погрешности");

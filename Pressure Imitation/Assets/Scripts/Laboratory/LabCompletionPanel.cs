@@ -36,8 +36,10 @@ namespace Laboratory
             _check = Button("Проверить ноль", new Vector2(0.04f, 0.49f), new Vector2(0.49f, 0.56f), () => _workbench.CheckFinalZero(_zero.text));
             _finish = Button("Завершить работу", new Vector2(0.51f, 0.49f), new Vector2(0.96f, 0.56f), () => _workbench.FinishWork());
             Button("Печатный протокол", new Vector2(0.04f, 0.40f), new Vector2(0.49f, 0.47f), () => _workbench.SavePrintableProtocol());
-            Button("К журналу", new Vector2(0.51f, 0.40f), new Vector2(0.96f, 0.47f), () => _root.SetActive(false));
-            _status = Text("Completion status", "", new Vector2(0.04f, 0.035f), new Vector2(0.96f, 0.37f), 21);
+            Button("Вернуться к стенду", new Vector2(0.51f, 0.40f), new Vector2(0.96f, 0.47f), () => { _root.SetActive(false); _workbench.SetJournalOpen(false); });
+            Button("Вывод: ГОДЕН", new Vector2(.04f, .32f), new Vector2(.49f, .38f), () => _workbench.Session.SetStudentConclusion("ГОДЕН"));
+            Button("Вывод: НЕ ГОДЕН", new Vector2(.51f, .32f), new Vector2(.96f, .38f), () => _workbench.Session.SetStudentConclusion("НЕ ГОДЕН"));
+            _status = Text("Completion status", "", new Vector2(0.04f, 0.035f), new Vector2(0.96f, 0.30f), 21);
             _status.enableAutoSizing = true; _status.fontSizeMin = 15; _status.fontSizeMax = 21;
             _root.SetActive(false);
         }
@@ -45,6 +47,13 @@ namespace Laboratory
         public void CopyStudent()
         {
             if (_workbench.Session != null) _workbench.Session.SetStudentInfo(_name.text, _group.text, _instructor.text);
+        }
+
+        public void SyncStudentFromSession()
+        {
+            _name.SetTextWithoutNotify(_workbench.Session.StudentName);
+            _group.SetTextWithoutNotify(_workbench.Session.StudentGroup);
+            _instructor.SetTextWithoutNotify(_workbench.Session.Instructor);
         }
 
         public void Open()
@@ -74,12 +83,12 @@ namespace Laboratory
             _check.interactable = s.CanFinish && !s.ShutdownCompleted;
             _finish.interactable = s.CanFinish && !s.ShutdownCompleted;
             string Mark(bool complete) => complete ? "[+]" : "[ ]";
-            _status.text = "ЛР " + s.Definition.Number + " · результат прибора: " + s.Verdict + "\n" +
+            _status.text = "ЛР " + s.Definition.Number + " · результат прибора: " + (s.Mode == LabMode.Assessment && !s.ShutdownCompleted ? "заключение студента — " + s.StudentConclusion : s.Verdict) + "\n" +
                 Mark(s.Complete) + " Измерения завершены" + (s.Phase == LabPhase.Cancelled ? " (цикл прерван)" : "") + "\n" +
                 Mark(_workbench.CanDisconnectPressureLine) + " Давление и разрежение сброшены в коллекторе и приборе\n" +
                 Mark(s.ZeroChecked) + " Ноль проверен" + (s.ZeroChecked ? ": " + s.ZeroReading.ToString("0.###") + " " + s.Definition.Unit + (s.ZeroWithinTolerance ? " — в допуске" : " — вне допуска, записано") : "") + "\n" +
                 Mark(!s.PneumaticConnected && !s.ReferenceConnected && !s.SignalConnected && !s.ValveOpen && !_workbench.IsIksuPowered) + " Вентиль закрыт, шланг и кабели сняты, ИКСУ выключен\n" +
-                Mark(s.ShutdownCompleted) + " Завершение подтверждено\n\n" + s.Message + "\n" + _workbench.CompletionNotice;
+                Mark(s.ShutdownCompleted) + " Завершение подтверждено\n\n" + s.Message + "\n" + _workbench.CompletionNotice + "\nЗаключение: " + s.StudentConclusion + " · Действия: " + LabStudentAssessment.Score(s) + "/100";
             if (s.Mode == LabMode.Learning && !s.ShutdownCompleted)
                 _status.text += "\nДалее: " + _workbench.LearningNextAction;
         }

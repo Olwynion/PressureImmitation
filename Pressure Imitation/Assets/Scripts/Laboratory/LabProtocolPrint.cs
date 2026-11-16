@@ -29,11 +29,11 @@ namespace Laboratory
                 .Append("</div><div><b>Начало (UTC):</b> ").Append(session.StartedUtc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture))
                 .Append("</div><div><b>Окончание (UTC):</b> ").Append(session.FinishedUtc.HasValue ? session.FinishedUtc.Value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) : "—")
                 .Append("</div><div><b>Прибор:</b> ").Append(H(d.Instrument)).Append("; ").Append(F(d.Lower)).Append("…").Append(F(d.Upper)).Append(' ').Append(H(d.Unit))
-                .Append("</div><div><b>Эталон:</b> ").Append(H(d.Reference)).Append("</div><div><b>Учебное состояние:</b> ").Append(H(LabFaultModel.Title(session.Fault)))
+                .Append("</div><div><b>Эталон:</b> ").Append(H(d.Reference)).Append("</div><div><b>Учебное состояние:</b> ").Append(H(session.Mode == LabMode.Assessment && !session.ShutdownCompleted ? "Скрыто до завершения" : LabFaultModel.Title(session.Fault)))
                 .Append("</div><div><b>Допуск:</b> ").Append(F(d.Accuracy)).Append(" % диапазона</div></div>");
             html.Append("<p><b>Настройка ИКСУ при запуске:</b> ").Append(H(session.IksuConfiguration)).Append("</p>");
             html.Append("<table><thead><tr><th rowspan='2'>Точка<br>").Append(H(d.Unit)).Append("</th><th colspan='3'>Прямой ход, ").Append(H(d.Unit))
-                .Append("</th><th colspan='3'>Обратный ход, ").Append(H(d.Unit)).Append("</th><th rowspan='2'>Вариация<br>β, %</th><th rowspan='2'>Погрешность<br>γ, %</th></tr><tr><th>Эталон</th><th>Прибор</th><th>Δ↑</th><th>Эталон</th><th>Прибор</th><th>Δ↓</th></tr></thead><tbody>");
+                .Append("</th><th colspan='3'>Обратный ход, ").Append(H(d.Unit)).Append("</th><th rowspan='2'>Вариация<br>βприв, %</th><th rowspan='2'>Погрешность<br>γ, %</th></tr><tr><th>Эталон</th><th>Прибор</th><th>Δ↑</th><th>Эталон</th><th>Прибор</th><th>Δ↓</th></tr></thead><tbody>");
             foreach (var row in session.Rows)
             {
                 html.Append("<tr><td>").Append(F(row.Target)).Append("</td>");
@@ -43,8 +43,8 @@ namespace Laboratory
                 Cell(row.ForwardDone && row.BackwardDone, row.Variation(d.Span)); Cell(row.ForwardDone || row.BackwardDone, row.Gamma(d.Span));
                 html.Append("</tr>");
             }
-            html.Append("</tbody></table><div class='summary'><p><b>Результат поверки прибора: ").Append(H(session.Verdict))
-                .Append(".</b> γmax = ").Append(F(session.MaximumGamma)).Append(" %; βmax = ").Append(F(session.MaximumVariation)).Append(" %.</p>");
+            html.Append("</tbody></table><div class='summary'><p><b>Учебная оценка датчика: ").Append(H(session.Mode == LabMode.Assessment && !session.ShutdownCompleted ? "Ожидает заключения студента" : session.Verdict))
+                .Append(".</b> γmax = ").Append(F(session.MaximumGamma)).Append(" %; βприв max = ").Append(F(session.MaximumVariation)).Append(" %.</p>");
             html.Append("<p><b>Завершение:</b> измерения — ").Append(session.Complete ? "завершены" : "не завершены")
                 .Append("; оборудование — ").Append(session.ShutdownCompleted ? "отключено, давление сброшено" : "завершение не подтверждено").Append(".</p>");
             html.Append("<p><b>Проверка нуля:</b> ");
@@ -58,9 +58,11 @@ namespace Laboratory
             else html.Append("не выполнена");
             html.Append(".</p><p>Выдержка: ").Append(F(session.HoldElapsed)).Append("/300 с; учебный масштаб времени ×").Append(F(session.TimeScale))
                 .Append("; длительность сеанса: ").Append(session.Elapsed.ToString("0", CultureInfo.InvariantCulture)).Append(" с учебного времени; отклонённых действий: ").Append(session.RejectedActions).Append(".</p>");
-            html.Append("<p class='small'>Δ = эталон − показание; γ = max(|Δ↑|, |Δ↓|) / диапазон × 100 %; β = |П↑ − П↓| / диапазон × 100 %. Диапазон: ")
+            html.Append("<p class='small'>Δ = эталон − показание; γ = max(|Δ↑|, |Δ↓|) / диапазон × 100 %; βприв = |Δ↑ − Δ↓| / диапазон × 100 %. При разных фактических давлениях это учебная оценка различия характеристик ходов относительно эталона, а не нормативное определение вариации. Для нормативной вариации нужны одинаковые нагрузки. Диапазон: ")
                 .Append(F(d.Span)).Append(' ').Append(H(d.Unit)).Append(". Источник: Маршалов, 2023, с. ").Append(H(d.SourcePages)).Append(". Учебный протокол тренажёра.</p>");
             if (d.Mechanical) html.Append("<p class='small'>ЛР 7.5: контрольные точки 0…4 кгс/см²; паспортный диапазон и давление выдержки — 0…6 кгс/см².</p>");
+            html.Append("<p><b>Действия студента:</b> ").Append(LabStudentAssessment.Score(session)).Append("/100; заключение студента: ")
+                .Append(Entry(session.StudentConclusion)).Append(". Оценка действий отделена от состояния датчика.</p>");
             html.Append("<div class='signatures'><div>Подпись студента: ____________________</div><div>Подпись преподавателя: ____________________</div></div></div></main></html>");
             return html.ToString();
         }

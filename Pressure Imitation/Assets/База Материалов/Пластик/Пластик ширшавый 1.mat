@@ -10,7 +10,7 @@ Material:
   m_Name: "\u041F\u043B\u0430\u0441\u0442\u0438\u043A \u0448\u0438\u0440\u0448\u0430\u0432\u044B\u0439
     1"
   m_Shader: {fileID: -6465566751694194690, guid: 61be370200005aa4bb8e02584c21749b, type: 3}
-  m_Parent: {fileID: -876546973899608171, guid: 61be370200005aa4bb8e02584c21749b, type: 3}
+  m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
   m_InvalidKeywords:

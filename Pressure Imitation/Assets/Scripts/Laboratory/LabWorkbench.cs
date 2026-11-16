@@ -12,7 +12,7 @@ namespace Laboratory
     using UnityEngine.UI;
 
     [DefaultExecutionOrder(900)]
-    public sealed class LabWorkbench : MonoBehaviour
+    public sealed partial class LabWorkbench : MonoBehaviour
     {
         private MenuSystem _menu;
         private MainController _main;
@@ -101,6 +101,8 @@ namespace Laboratory
             Select(LabKind.Pressure76);
             Ports = _connections.InstallPorts(this, _hose == null ? null : _hose.GetComponent<ThreeD.FlexibleConnection>());
             if (_gauge != null) _gauge.gameObject.AddComponent<ThreeD.GaugeDialReadability>();
+            _main.EnsureInitialized();
+            InitializePersistence();
         }
 
         public void Select(LabKind kind)
@@ -116,6 +118,7 @@ namespace Laboratory
             var mode = Session != null ? Session.Mode : LabMode.Learning;
             _menu.SelectLaboratory(kind, false);
             Session.SetMode(mode);
+            if (mode == LabMode.Assessment) Session.SetFault((LabFault)UnityEngine.Random.Range(0, 4));
             if (_completion != null) { _completion.CopyStudent(); _completion.ResetForSession(); }
             if (Ports != null) Ports.ResetSelection();
             foreach (var readout in _readouts) readout.RefreshLaboratoryLabels();
@@ -143,6 +146,17 @@ namespace Laboratory
         private void Update()
         {
             if (_menu == null || Session == null) return;
+            TickPersistence();
+            TickGuidedUi();
+            _main.TickDevice();
+            if (LabTestControls.Enabled && Time.timeScale > 0f && (_manual == null || !_manual.isFocused) &&
+                (_completion == null || !_completion.IsEditing) &&
+                (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) &&
+                (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)))
+            {
+                if (Input.GetKeyDown(KeyCode.P)) SetTestPressure();
+                if (Input.GetKeyDown(KeyCode.H)) SkipTestHold();
+            }
             if (Time.timeScale > 0f && Input.GetKeyDown(KeyCode.J) && (_manual == null || !_manual.isFocused) && (_completion == null || !_completion.IsEditing)) SetJournalOpen(!IsJournalOpen);
             if (IsJournalOpen && Input.GetKeyDown(KeyCode.Escape)) SetJournalOpen(false);
             if (Time.timeScale > 0f)
@@ -161,6 +175,28 @@ namespace Laboratory
             }
             _refresh -= Time.unscaledDeltaTime;
             if (_refresh <= 0) { _refresh = 0.15f; RefreshUi(); }
+        }
+
+        public bool SetTestPressure()
+        {
+            if (!LabTestControls.Enabled || !LabTestControls.TryGetPressure(Session, out float target)) return false;
+            if (_pressure.ReliefValve != null) _pressure.ReliefValve.SetClosureDegree(1f);
+            _pressure.SetVacuumMode(target < 0f);
+            _pressure.SetPressureDirectly(target * 1000f);
+            Session.LogAction("Тестовая установка давления: " + target.ToString("0.######", CultureInfo.InvariantCulture) + " МПа");
+            return true;
+        }
+
+        public bool SkipTestHold()
+        {
+            if (!LabTestControls.Enabled || Session.Phase != LabPhase.Hold || !Session.ConnectionsReady) return false;
+            if (!SetTestPressure()) return false;
+            Valves.Observe(_pressure.GetPressureInMPa());
+            Session.Observe(Session.Definition.HoldPressure,
+                (Session.Definition.HoldSeconds - Session.HoldElapsed + .001f) / Session.TimeScale);
+            Session.LogAction("Тестовый пропуск непрерывной выдержки 5 минут");
+            RefreshUi();
+            return Session.Phase == LabPhase.Backward;
         }
 
         public float SensorReadingMpa(float physicalMpa)
@@ -185,6 +221,7 @@ namespace Laboratory
 
         public bool SelectFault(LabFault fault)
         {
+            if (IsAssessment) { _notice = "В проверке состояние датчика определяют по измерениям"; return false; }
             if (!Session.SetFault(fault)) return false;
             _sensorBackward = false;
             HasManualReading = false;
@@ -209,7 +246,7 @@ namespace Laboratory
             if (Session.ShutdownCompleted) NewCycle();
             Session.SetMode(mode);
             Select(Session.Definition.Kind);
-            Session.SetFault(fault);
+            Session.SetFault(mode == LabMode.Assessment ? (LabFault)UnityEngine.Random.Range(0, 4) : fault);
             _requestedMode = null;
             _modePrompt.SetActive(false);
             RefreshUi();
@@ -250,7 +287,7 @@ namespace Laboratory
             if (Session.Complete)
             {
                 SaveProtocol();
-                _completion.Open();
+                _notice = "Измерения сохранены. Выполните безопасное завершение по подсказке на стенде.";
             }
             RefreshUi();
         }
@@ -311,6 +348,11 @@ namespace Laboratory
 
         private void NewCycle()
         {
+            if (Session.Phase != LabPhase.Preparation && !Session.CanFinish && !Session.ShutdownCompleted)
+            {
+                AskDecision("Прервать текущий цикл? Записанные точки останутся в протоколе. Перед новым циклом потребуется безопасно отключить оборудование.", () => { Session.Cancel("Студент подтвердил новый цикл"); NewCycle(); });
+                return;
+            }
             if (Session.Phase != LabPhase.Preparation && !Session.ShutdownCompleted)
             {
                 _main.StopCalibration();
@@ -336,7 +378,7 @@ namespace Laboratory
             var mode = Session.Mode;
             _menu.SelectLaboratory(kind, false);
             Session.SetMode(mode);
-            Session.SetFault(fault);
+            Session.SetFault(mode == LabMode.Assessment ? (LabFault)UnityEngine.Random.Range(0, 4) : fault);
             if (_completion != null) { _completion.CopyStudent(); _completion.ResetForSession(); }
             _pressure.ResetPressure();
             Valves.ResetPressure();
@@ -350,7 +392,7 @@ namespace Laboratory
         {
             try
             {
-                string directory = Path.Combine(Application.persistentDataPath, "LaboratoryProtocols");
+                string directory = ProtocolOutputDirectory;
                 Directory.CreateDirectory(directory);
                 string name = "Lab_" + Session.Definition.Number.Replace('.', '_') + "_" + Session.StartedUtc.ToString("yyyyMMdd_HHmmss_fff", CultureInfo.InvariantCulture);
                 string path = Path.Combine(directory, name + ".csv");
@@ -395,6 +437,7 @@ namespace Laboratory
         {
             if (Session.ShutdownCompleted) return true;
             _completion.CopyStudent();
+            if (Session.Complete && string.IsNullOrEmpty(Session.StudentConclusion)) { _notice = "Выберите собственное заключение по прибору: ГОДЕН или НЕ ГОДЕН"; RefreshUi(); return false; }
             if (!Session.FinishShutdown(_pressure.GetPressureInMPa(), Valves.SelectedPressure, IsIksuPowered))
             {
                 RefreshUi(); return false;
@@ -457,10 +500,8 @@ namespace Laboratory
             if (Session == null || _hud == null) return;
             var d = Session.Definition;
             string phase = PhaseText();
-            _hud.text = "ЛР " + d.Number + " · " + d.Title + "\n" + LabGuidance.ModeTitle(Session.Mode) + " · [J] Журнал · " + phase +
-                (Ports != null && Ports.Pending != null ? "\nВыберите второй разъём · [Esc] отменить" : "");
-            _hud.enabled = Time.timeScale > 0f && !IsJournalOpen;
-            _learningCard.SetActive(Session.Mode == LabMode.Learning && Time.timeScale > 0f && !IsJournalOpen);
+            RefreshStatusPanel();
+            _learningCard.SetActive((Session.Mode == LabMode.Learning || Session.CanFinish) && Time.timeScale > 0f && !IsJournalOpen);
             string next = LabGuidance.Live(Session, _menu.GetCalibrationData(), _main.IsPowered,
                 _pressure.GetPressureInMPa(), Valves.SelectedPressure, HasManualReading);
             if (!IsAssessment && !Session.DirectionViolated &&
@@ -480,21 +521,29 @@ namespace Laboratory
                 };
                 next = "Выбран разъём «" + Ports.Pending.Title + "». Выберите " + pair + ". [Esc] — отменить выбор.";
             }
+            if (Session.CanFinish && !Session.ShutdownCompleted)
+            {
+                int step = !CanDisconnectPressureLine ? 1 : !Session.ZeroChecked ? 2 : Session.ValveOpen ? 3 :
+                    Session.SignalConnected ? 4 : Session.ReferenceConnected ? 5 : Session.PneumaticConnected ? 6 : IsIksuPowered ? 7 : 8;
+                next = "Шаг " + step + "/8. " + next;
+            }
             LearningNextAction = next;
-            _learningText.text = "<b>ОБУЧЕНИЕ · " + PhaseText() + "</b>\n\n" + next;
+            _learningText.text = "<b>" + (Session.CanFinish ? "ЗАВЕРШЕНИЕ" : "ОБУЧЕНИЕ") + " · " + PhaseText() + "</b>\n\n" + next;
+            RefreshCompletionAction();
             var canvasSize = ((RectTransform)_canvas.transform).rect.size;
             float guideWidth = Mathf.Min(420f, canvasSize.x * (canvasSize.y > canvasSize.x ? 0.39f : 0.27f));
             var guideRect = (RectTransform)_learningCard.transform;
             guideRect.anchorMin = guideRect.anchorMax = guideRect.pivot = Vector2.one;
-            guideRect.anchoredPosition = new Vector2(-canvasSize.x * 0.015f, -canvasSize.y * 0.15f);
-            guideRect.sizeDelta = new Vector2(guideWidth, Mathf.Max(140f, _learningText.GetPreferredValues(_learningText.text, guideWidth - 30f, 1000f).y + 35f));
+            guideRect.anchoredPosition = new Vector2(-canvasSize.x * 0.015f, -Mathf.Max(canvasSize.y * 0.15f, ((RectTransform)_statusPanel.transform).sizeDelta.y + 40f));
+            guideRect.sizeDelta = new Vector2(guideWidth, Mathf.Max(140f, _learningText.GetPreferredValues(_learningText.text, guideWidth - 30f, 1000f).y + (Session.CanFinish ? 105f : 35f)));
             if (_completion != null) _completion.Refresh();
             if (!IsJournalOpen) return;
             RefreshLayout();
             float p = LabDefinition.Convert(_pressure.GetPressureInMPa(), "МПа", d.Unit);
             var sb = new System.Text.StringBuilder();
             sb.AppendLine("<b>" + d.Title + "</b>\n" + d.Instrument + " · " + d.Lower + "…" + d.Upper + " " + d.Unit + " · допуск " + d.Accuracy.ToString("0.##", CultureInfo.InvariantCulture) + " %\n");
-            sb.AppendLine("<b>" + LabFaultModel.Title(Session.Fault) + "</b>\n" + LabFaultModel.Description(Session.Fault) + "\n");
+            if (!IsAssessment || Session.ShutdownCompleted) sb.AppendLine("<b>" + LabFaultModel.Title(Session.Fault) + "</b>\n" + LabFaultModel.Description(Session.Fault) + "\n");
+            else sb.AppendLine("Состояние датчика скрыто до завершения проверки.\n");
             sb.AppendLine("<b>" + LabGuidance.ModeTitle(Session.Mode) + "</b>\n" + next + "\n");
             sb.AppendLine(IsAssessment ? "Настройки ИКСУ проверяются при запуске поверки.\n" :
                 "Настройки ИКСУ: " + (_menu.LaboratorySettingsMatch() ? "соответствуют заданию" : "не подтверждены") + ".\n");
@@ -518,15 +567,15 @@ namespace Laboratory
             }
             sb.AppendLine("<b>" + phase + "</b>\nДавление системы: " + p.ToString("0.###", CultureInfo.InvariantCulture) + " " + d.Unit);
             if (Session.Phase == LabPhase.Hold) sb.AppendLine("Непрерывная выдержка: " + Session.HoldElapsed.ToString("0") + "/300 с. Учебное время ×" + Session.TimeScale + ".");
-            sb.AppendLine("\n<b>Протокол · " + Session.Verdict + "</b>\n↑ прямой, ↓ обратный: эталон / прибор");
+            sb.AppendLine("\n<b>Протокол · " + (IsAssessment && !Session.ShutdownCompleted ? "Сформулируйте заключение" : Session.Verdict) + "</b>\n↑ прямой, ↓ обратный: эталон / прибор");
             foreach (var row in Session.Rows)
             {
                 string forward = row.ForwardDone ? row.ReferenceForward.ToString("0.###") + " / " + row.ReadingForward.ToString("0.###") : "—";
                 string backward = row.BackwardDone ? row.ReferenceBackward.ToString("0.###") + " / " + row.ReadingBackward.ToString("0.###") : "—";
                 sb.AppendLine(row.Target + " " + d.Unit + "   ↑ " + forward + "   ↓ " + backward);
-                if (row.ForwardDone || row.BackwardDone) sb.AppendLine("γ " + row.Gamma(d.Span).ToString("0.###") + " %   β " + (row.BackwardDone ? row.Variation(d.Span).ToString("0.###") + " %" : "—"));
+                if (row.ForwardDone || row.BackwardDone) sb.AppendLine("γ " + row.Gamma(d.Span).ToString("0.###") + " %   βприв " + (row.BackwardDone ? row.Variation(d.Span).ToString("0.###") + " %" : "—"));
             }
-            sb.AppendLine("\nγmax=" + Session.MaximumGamma.ToString("0.###") + " %; βmax=" + Session.MaximumVariation.ToString("0.###") + " %.\nОшибка = эталон − показание. Источник: Маршалов, 2023, с. " + d.SourcePages + ".");
+            sb.AppendLine("\nγmax=" + Session.MaximumGamma.ToString("0.###") + " %; βприв max=" + Session.MaximumVariation.ToString("0.###") + " %.\nОшибка = эталон − показание. Источник: Маршалов, 2023, с. " + d.SourcePages + ".");
             _description.text = sb.ToString();
             _feedback.text = Session.Message + (string.IsNullOrEmpty(_notice) ? "" : "\n" + _notice);
             string[] labels = {
@@ -534,7 +583,7 @@ namespace Laboratory
                 d.Mechanical ? "Токовая цепь не нужна" : "Токовая цепь: " + Yes(_signal), "Полярность: " + (_polarity ? "− / +" : "+ / −"),
                 "Вентиль: " + (_valve ? "открыт" : "закрыт"), "Опробование",
                 "Помпа: " + (_pressure.VacuumMode ? "вакуум" : "давление"), "Ход помпы",
-                "Точная −0,2 кПа", "Точная +0,2 кПа", "Сброс к нулю", "Время ×" + Session.TimeScale,
+                "", "", "Сброс к нулю", "Время ×" + Session.TimeScale,
                 "Начать поверку", "Записать точку", "Сохранить CSV", "Новый цикл" };
             if (IsAssessment) { labels[12] = "Запуск — на ИКСУ"; labels[13] = "Запись — на ИКСУ"; }
             for (int i = 0; i < _controls.Count; i++) _controls[i].GetComponentInChildren<TextMeshProUGUI>().text = labels[i];
@@ -542,6 +591,7 @@ namespace Laboratory
                 _labButtons[i].GetComponent<Image>().color = (int)d.Kind == i ? new Color32(57, 113, 145, 255) : new Color32(49, 79, 98, 255);
             for (int i = 0; i < _faultButtons.Count; i++)
             {
+                _faultButtons[i].gameObject.SetActive(!IsAssessment);
                 _faultButtons[i].interactable = Session.Phase == LabPhase.Preparation;
                 _faultButtons[i].GetComponent<Image>().color = (int)Session.Fault == i ? new Color32(57, 113, 145, 255) : new Color32(49, 79, 98, 255);
             }
@@ -560,6 +610,7 @@ namespace Laboratory
             _controls[2].interactable = !IsAssessment && !d.Mechanical;
             _controls[3].interactable = !d.Mechanical;
             _controls[6].interactable = d.Kind == LabKind.Vacuum77;
+            _controls[8].gameObject.SetActive(false); _controls[9].gameObject.SetActive(false);
             _manual.gameObject.SetActive(d.Mechanical);
         }
 
@@ -591,6 +642,7 @@ namespace Laboratory
             _hud = Text(root.transform, "Laboratory status", 20, new Vector2(0.02f, 0.86f), new Vector2(0.72f, 0.98f));
             _hud.enableAutoSizing = true; _hud.fontSizeMin = 16; _hud.fontSizeMax = 20;
             _hud.raycastTarget = false;
+            BuildStatusPanel(root.transform);
             _learningCard = new GameObject("Learning next action", typeof(RectTransform), typeof(Image));
             _learningCard.transform.SetParent(root.transform, false);
             Anchor(_learningCard.GetComponent<RectTransform>(), new Vector2(0.73f, 0.55f), new Vector2(0.985f, 0.85f));
@@ -598,6 +650,7 @@ namespace Laboratory
             _learningCard.GetComponent<Image>().raycastTarget = false;
             _learningText = Text(_learningCard.transform, "Next action", 22, new Vector2(0.025f, 0.03f), new Vector2(0.975f, 0.97f));
             _learningText.fontSize = 20;
+            BuildCompletionAction();
             _sheet = new GameObject("Journal sheet", typeof(RectTransform), typeof(Image));
             _sheet.transform.SetParent(root.transform, false);
             _panel = _sheet.GetComponent<RectTransform>(); Anchor(_panel, new Vector2(0.025f, 0.025f), new Vector2(0.975f, 0.975f));
@@ -659,7 +712,7 @@ namespace Laboratory
                 () => { _signal = !_signal; ApplyConnections(); }, () => { _polarity = !_polarity; ApplyConnections(); },
                 () => { _valve = !_valve; ApplyConnections(); }, Prepare,
                 () => _pressure.SetVacuumMode(!_pressure.VacuumMode), () => _pressure.IncreasePressureOnce(),
-                () => _pressure.AdjustPressureMpa(-0.0002f), () => _pressure.AdjustPressureMpa(0.0002f),
+                () => SetTestPressure(), () => SetTestPressure(),
                 () => _pressure.VentTowardsZero(10f * 0.001f), () => Session.SetTimeScale(Session.TimeScale == 1 ? 10 : 1),
                 BeginCalibration, () => _main.RecordLaboratoryPoint(), () => SaveProtocol(), NewCycle };
             for (int i = 0; i < actions.Length; i++)
@@ -715,8 +768,10 @@ namespace Laboratory
             Anchor(_scrollRect, new Vector2(0.025f, portrait ? 0.50f : 0.035f), new Vector2(portrait ? 0.975f : 0.60f, 0.77f));
             for (int i = 0; i < _controls.Count; i++)
             {
-                float x = portrait ? 0.025f + (i % 2) * 0.48f : 0.625f + (i % 2) * 0.177f;
-                float top = portrait ? 0.49f - (i / 2) * 0.046f : 0.77f - (i / 2) * 0.060f;
+                if (i == 8 || i == 9) continue;
+                int slot = i > 9 ? i - 2 : i;
+                float x = portrait ? 0.025f + (slot % 2) * 0.48f : 0.625f + (slot % 2) * 0.177f;
+                float top = portrait ? 0.49f - (slot / 2) * 0.046f : 0.77f - (slot / 2) * 0.060f;
                 Anchor((RectTransform)_controls[i].transform, new Vector2(x, top - (portrait ? 0.037f : 0.055f)), new Vector2(x + (portrait ? 0.47f : 0.167f), top));
             }
             Anchor(_manual.GetComponent<RectTransform>(), new Vector2(portrait ? 0.025f : 0.625f, portrait ? 0.075f : 0.225f), new Vector2(0.97f, portrait ? 0.115f : 0.285f));

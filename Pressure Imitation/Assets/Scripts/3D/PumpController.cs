@@ -84,6 +84,7 @@ public class PumpController : MonoBehaviour, IInteractable
 
     public bool IsInteracting => isInteracting;
     public bool IsActive => isInteracting;
+    public PressureController Pressure => pressureController;
 
     private void Start()
     {

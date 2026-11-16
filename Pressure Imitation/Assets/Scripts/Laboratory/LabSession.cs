@@ -16,7 +16,10 @@ namespace Laboratory
         public float ErrorBackward => ReferenceBackward - ReadingBackward;
         public float Gamma(float span) => Mathf.Max(ForwardDone ? Mathf.Abs(ErrorForward) : 0,
             BackwardDone ? Mathf.Abs(ErrorBackward) : 0) / span * 100f;
-        public float Variation(float span) => ForwardDone && BackwardDone ? Mathf.Abs(ReadingForward - ReadingBackward) / span * 100f : 0;
+        public float RawVariation(float span) => ForwardDone && BackwardDone ? Mathf.Abs(ReadingForward - ReadingBackward) / span * 100f : 0;
+        // Сравнение отклонений от эталона исключает разницу фактических нагрузок двух ходов.
+        public float Variation(float span) => ForwardDone && BackwardDone ? Mathf.Abs(ErrorForward - ErrorBackward) / span * 100f : 0;
+        public bool MatchingReferences(float span) => ForwardDone && BackwardDone && Mathf.Abs(ReferenceForward - ReferenceBackward) <= span * 0.000001f;
     }
 
     public sealed class LabSession
@@ -29,7 +32,7 @@ namespace Laboratory
         public float HoldElapsed { get; private set; }
         public float TimeScale { get; private set; } = 1f;
         public double Elapsed { get; private set; }
-        public DateTime StartedUtc { get; } = DateTime.UtcNow;
+        public DateTime StartedUtc { get; private set; } = DateTime.UtcNow;
         public bool PneumaticConnected { get; private set; }
         public bool ReferenceConnected { get; private set; }
         public bool SignalConnected { get; private set; }
@@ -51,6 +54,15 @@ namespace Laboratory
         public string StudentName { get; private set; } = "";
         public string StudentGroup { get; private set; } = "";
         public string Instructor { get; private set; } = "";
+        public string StudentConclusion { get; private set; } = "";
+        public string CancellationReason { get; private set; } = "";
+        public bool AssemblyVerified { get; private set; }
+        public bool ConfigurationVerified { get; private set; }
+        public readonly List<string> ActionLog = new List<string>();
+        public void SetStudentConclusion(string conclusion)
+        {
+            if (!ShutdownCompleted && (conclusion == "ГОДЕН" || conclusion == "НЕ ГОДЕН")) StudentConclusion = conclusion;
+        }
         public bool ZeroChecked { get; private set; }
         public float ZeroReferenceMpa { get; private set; }
         public float ZeroReading { get; private set; }
@@ -131,6 +143,7 @@ namespace Laboratory
         public void ConfirmIksuConfiguration(string description)
         {
             IksuConfiguration = description;
+            ConfigurationVerified = true;
         }
 
         public bool SetFault(LabFault fault)
@@ -154,6 +167,10 @@ namespace Laboratory
         }
         public string Verdict => !Complete ? "НЕ ЗАВЕРШЕНО" :
             Mathf.Max(MaximumGamma, MaximumVariation) <= Definition.Accuracy && (!ZeroChecked || ZeroWithinTolerance) ? "ГОДЕН" : "НЕ ГОДЕН";
+        public bool DifferentReferencePressures
+        {
+            get { foreach (var row in _rows) if (row.ForwardDone && row.BackwardDone && !row.MatchingReferences(Definition.Span)) return true; return false; }
+        }
 
         public LabSession(LabDefinition definition)
         {
@@ -180,6 +197,7 @@ namespace Laboratory
             if (!ConnectionsReady) return Reject("Проверьте шланг, эталон, вентиль и токовую цепь");
             if (Phase != LabPhase.Preparation) return Reject("Подготовка уже выполнена");
             Phase = LabPhase.TrialPressure;
+            AssemblyVerified = true;
             Message = "Опробование: поднимите давление до " + Definition.TrialPressure + " " + Definition.Unit;
             return true;
         }
@@ -289,9 +307,15 @@ namespace Laboratory
             return true;
         }
 
-        public void Cancel()
+        public void Cancel(string reason = "Работа прервана пользователем")
         {
-            if (!Complete) { Phase = LabPhase.Cancelled; Message = "Цикл прерван. Протокол сохранён как незавершённый"; }
+            if (!Complete && Phase != LabPhase.Cancelled)
+            {
+                CancellationReason = CleanText(reason);
+                Phase = LabPhase.Cancelled;
+                Message = "Цикл прерван: " + CancellationReason + ". Данные остаются в сеансе; выполните безопасное отключение";
+                LogAction(Message);
+            }
         }
 
         private void ClearMeasurements()
@@ -326,7 +350,12 @@ namespace Laboratory
             _pointPrevious = pressure; _hasPointPrevious = true;
         }
 
-        private bool Reject(string message) { RegisterRejectedAction(); Message = message; return false; }
+        public void LogAction(string message)
+        {
+            if (ActionLog.Count >= 100) ActionLog.RemoveAt(0);
+            ActionLog.Add(Elapsed.ToString("0", CultureInfo.InvariantCulture) + " с · " + CleanText(message));
+        }
+        private bool Reject(string message) { RegisterRejectedAction(); Message = message; LogAction(message); return false; }
 
         public string ExportCsv()
         {
@@ -335,6 +364,9 @@ namespace Laboratory
             var sb = new StringBuilder();
             sb.AppendLine("Лабораторная;" + Definition.Number);
             sb.AppendLine("Режим;" + LabGuidance.ModeTitle(Mode));
+            sb.AppendLine("Оценка действий студента;" + LabStudentAssessment.Score(this) + "/100");
+            sb.AppendLine("Заключение студента;" + StudentConclusion);
+            sb.AppendLine("Вариация;Учебная приведённая оценка по разности погрешностей относительно эталона");
             sb.AppendLine("Выполнение процедуры;" + (WorkCompleted ? "ВЫПОЛНЕНО" : "НЕ ЗАВЕРШЕНО"));
             string Csv(string value) => "\"" + ((value.Length > 0 && "=+-@".IndexOf(value[0]) >= 0) ? "'" : "") + value.Replace("\"", "\"\"") + "\"";
             sb.AppendLine("Студент;" + Csv(StudentName)); sb.AppendLine("Группа;" + Csv(StudentGroup));
@@ -350,11 +382,14 @@ namespace Laboratory
             sb.AppendLine("Отклонённых действий;" + RejectedActions);
             sb.AppendLine("Настройка ИКСУ при запуске;" + IksuConfiguration);
             sb.AppendLine("Прибор;" + Definition.Instrument);
-            sb.AppendLine("Учебное состояние;" + LabFaultModel.Title(Fault));
+            sb.AppendLine("Учебное состояние;" + (Mode == LabMode.Assessment && !ShutdownCompleted ? "Скрыто до завершения" : LabFaultModel.Title(Fault)));
+            if (Mode != LabMode.Assessment || ShutdownCompleted)
+            {
             sb.AppendLine("Модель неисправности;" + LabFaultModel.Description(Fault));
             sb.AppendLine("Добавленное смещение нуля " + Definition.Unit + ";" + F(Fault == LabFault.ZeroShift ? Definition.Span * 2 * Definition.Accuracy / 100 : 0));
             sb.AppendLine("Ошибка чувствительности %;" + F(Fault == LabFault.SpanError ? 2 * Definition.Accuracy : 0));
             sb.AppendLine("Заданная вариация % диапазона;" + F(Fault == LabFault.HighVariation ? 1.3f * Definition.Accuracy : 0));
+            }
             sb.AppendLine("Источник;Маршалов 2023, с. " + Definition.SourcePages);
             sb.AppendLine("Начало UTC;" + StartedUtc.ToString("O", c));
             sb.AppendLine("Единица;" + Definition.Unit);
@@ -363,7 +398,7 @@ namespace Laboratory
             sb.AppendLine("Время учебное;×" + F(TimeScale));
             sb.AppendLine("Выдержка с;" + F(HoldElapsed));
             sb.AppendLine("Знак ошибки;Эталон минус показание");
-            sb.AppendLine("Этап;" + Phase); sb.AppendLine("Заключение;" + Verdict);
+            sb.AppendLine("Этап;" + Phase); sb.AppendLine("Заключение;" + (Mode == LabMode.Assessment && !ShutdownCompleted ? "Сформулируйте заключение" : Verdict));
             sb.AppendLine("Точка;Эталон прямой;Прибор прямой;Ошибка прямая;Эталон обратный;Прибор обратный;Ошибка обратная;Вариация %;Погрешность %;Время прямое с;Время обратное с");
             foreach (var row in _rows)
             {
@@ -376,8 +411,71 @@ namespace Laboratory
                 sb.AppendLine(row.BackwardDone ? row.BackwardSeconds.ToString("0.###", c) : "");
             }
             sb.AppendLine("Максимальная погрешность %;" + F(MaximumGamma));
-            sb.AppendLine("Максимальная вариация %;" + F(MaximumVariation));
+            sb.AppendLine("Максимальная приведённая учебная вариация %;" + F(MaximumVariation));
+            sb.AppendLine("Причина прерывания;" + Csv(CancellationReason));
+            sb.AppendLine("Журнал действий");
+            foreach (var action in ActionLog) sb.AppendLine(Csv(action));
             return sb.ToString();
+        }
+
+        public LabSessionSnapshot Capture()
+        {
+            return new LabSessionSnapshot
+            {
+                Kind = Definition.Kind, Phase = Phase, Index = Index, Rejected = RejectedActions,
+                Hold = HoldElapsed, Scale = TimeScale, Elapsed = Elapsed, LastPressure = _lastPressure,
+                Extreme = _directionExtreme, PointPrevious = _pointPrevious, HasPressure = _hasPressure,
+                WrongDirection = _wrongDirection, HasPointPrevious = _hasPointPrevious, TargetReached = TargetReached,
+                Air = PneumaticConnected, Reference = ReferenceConnected, Signal = SignalConnected,
+                Polarity = CorrectPolarity, Valve = ValveOpen, Fault = Fault, Mode = Mode,
+                ZeroChecked = ZeroChecked, ZeroReference = ZeroReferenceMpa, ZeroReading = ZeroReading,
+                Shutdown = ShutdownCompleted, Assembly = AssemblyVerified, Configuration = ConfigurationVerified,
+                Started = StartedUtc.ToString("O"), Finished = FinishedUtc?.ToString("O"), ZeroTime = ZeroCheckedUtc?.ToString("O"),
+                Student = StudentName, Group = StudentGroup, Instructor = Instructor, Conclusion = StudentConclusion,
+                Iksu = IksuConfiguration, Message = Message, Cancellation = CancellationReason,
+                Rows = _rows.ConvertAll(r => JsonUtility.FromJson<LabObservation>(JsonUtility.ToJson(r))), Log = new List<string>(ActionLog)
+            };
+        }
+
+        public static LabSession Restore(LabSessionSnapshot data)
+        {
+            if (data == null || data.Version != 1 || !Enum.IsDefined(typeof(LabKind), data.Kind) ||
+                !Enum.IsDefined(typeof(LabPhase), data.Phase) || !Enum.IsDefined(typeof(LabMode), data.Mode) ||
+                !Enum.IsDefined(typeof(LabFault), data.Fault)) throw new ArgumentException("Повреждённое состояние ЛР");
+            var s = new LabSession(LabDefinition.Get(data.Kind));
+            if (data.Rows == null || data.Rows.Count != s._rows.Count || data.Index < 0 || data.Index >= s._rows.Count ||
+                (data.Scale != 1 && data.Scale != 10) || !LabDefinition.Finite(data.Hold) || data.Hold < 0 ||
+                !LabDefinition.Finite(data.ZeroReference) || !LabDefinition.Finite(data.ZeroReading) ||
+                !LabDefinition.Finite(data.LastPressure) || !LabDefinition.Finite(data.Extreme) ||
+                !LabDefinition.Finite(data.PointPrevious) || data.Rejected < 0 || double.IsNaN(data.Elapsed) || double.IsInfinity(data.Elapsed) || data.Elapsed < 0)
+                throw new ArgumentException("Некорректные параметры сеанса");
+            for (int i = 0; i < data.Rows.Count; i++)
+            {
+                var r = data.Rows[i];
+                if (r == null || r.Target != s._rows[i].Target || !LabDefinition.Finite(r.ReferenceForward) ||
+                    !LabDefinition.Finite(r.ReadingForward) || !LabDefinition.Finite(r.ReferenceBackward) || !LabDefinition.Finite(r.ReadingBackward))
+                    throw new ArgumentException("Повреждены результаты измерений");
+            }
+            s._rows.Clear(); s._rows.AddRange(data.Rows.ConvertAll(r => JsonUtility.FromJson<LabObservation>(JsonUtility.ToJson(r))));
+            s.Phase = data.Phase; s.Index = data.Index; s.RejectedActions = data.Rejected;
+            s.HoldElapsed = data.Phase == LabPhase.Hold ? 0 : data.Hold;
+            s.TimeScale = data.Scale; s.Elapsed = data.Elapsed;
+            s._lastPressure = data.LastPressure; s._directionExtreme = data.Extreme; s._pointPrevious = data.PointPrevious;
+            s._hasPressure = data.HasPressure; s._wrongDirection = data.WrongDirection; s._hasPointPrevious = data.HasPointPrevious;
+            s.TargetReached = data.TargetReached; s.PneumaticConnected = data.Air; s.ReferenceConnected = data.Reference;
+            s.SignalConnected = data.Signal; s.CorrectPolarity = data.Polarity; s.ValveOpen = data.Valve;
+            s.Mode = data.Mode; s.Fault = data.Fault; s.ZeroChecked = data.ZeroChecked;
+            s.ZeroReferenceMpa = data.ZeroReference; s.ZeroReading = data.ZeroReading; s.ShutdownCompleted = data.Shutdown;
+            s.AssemblyVerified = data.Assembly; s.ConfigurationVerified = data.Configuration;
+            s.StudentName = CleanText(data.Student); s.StudentGroup = CleanText(data.Group); s.Instructor = CleanText(data.Instructor);
+            s.StudentConclusion = CleanText(data.Conclusion); s.IksuConfiguration = data.Iksu ?? "Не подтверждена";
+            s.CancellationReason = data.Cancellation ?? "";
+            if (DateTime.TryParse(data.Started, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var started)) s.StartedUtc = started;
+            if (DateTime.TryParse(data.Finished, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var finished)) s.FinishedUtc = finished;
+            if (DateTime.TryParse(data.ZeroTime, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var zero)) s.ZeroCheckedUtc = zero;
+            s.Message = data.Phase == LabPhase.Hold ? "Сеанс восстановлен. Непрерывную выдержку нужно выполнить заново" : "Сеанс восстановлен. Продолжите с текущего шага";
+            if (data.Log != null) s.ActionLog.AddRange(data.Log);
+            return s;
         }
     }
 }

@@ -34,6 +34,10 @@ namespace ThreeD
             if (_valve == null || _valve.IsActive) return;
             if (Input.GetKey(SettingsManager.valveRotateLeft)) AdjustOpening(Time.deltaTime * 0.5f);
             else if (Input.GetKey(SettingsManager.valveRotateRight)) AdjustOpening(-Time.deltaTime * 0.5f);
+            if (Pump.Pressure != null)
+            {
+                if (Input.GetKeyDown(KeyCode.V)) Pump.Pressure.SetVacuumMode(!Pump.Pressure.VacuumMode);
+            }
             _interaction.SetPromptText(GetControlHint(), SettingsManager.interactKey);
         }
 
@@ -45,7 +49,9 @@ namespace ThreeD
 
         public string GetControlHint() => (_active ? "закончить настройку" : "положить помпу") + " · Клапан сброса: открыт на " + Mathf.RoundToInt(Opening * 100) +
             "% · [" + SettingsManager.valveRotateLeft + "] открыть / сбрасывать · [" + SettingsManager.valveRotateRight +
-            "] закрыть" + (_active ? " · [Esc] выйти" : " · [" + SettingsManager.pumpKey + "] качать");
+            "] закрыть" + (_active ? " · [Esc] выйти" : " · [" + SettingsManager.pumpKey + "] качать") +
+            (Pump.Pressure != null && Pump.Pressure.SupportsVacuum ?
+                " · [V] " + (Pump.Pressure.VacuumMode ? "вакуум" : "давление") : "");
 
         public void Interact(Transform interactor)
         {

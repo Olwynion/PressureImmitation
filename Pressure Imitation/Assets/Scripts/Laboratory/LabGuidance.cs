@@ -7,7 +7,7 @@ namespace Laboratory
         public static string Live(LabSession s, IKCSU260.Menu.MenuSystem.CalibrationData data, bool powered,
             float manifoldMpa, float sensorMpa, bool manualReading)
         {
-            if (s.Mode == LabMode.Assessment) return Next(s, false, powered);
+            if (s.Mode == LabMode.Assessment && !s.CanFinish) return Next(s, false, powered);
             var d = s.Definition;
             if (s.ShutdownCompleted) return "Работа завершена. Откройте «Завершение и протокол» [J], чтобы распечатать результаты.";
             if (s.CanFinish)
@@ -24,8 +24,8 @@ namespace Laboratory
                     if (!d.Mechanical && !s.CorrectPolarity) return "Исправьте полярность токовой цепи перед проверкой нуля: минус слева, плюс справа.";
                     if (!s.ValveOpen) return "Откройте вентиль выбранного датчика для проверки нуля.";
                     if (!powered) return "Включите ИКСУ кнопкой ON/OFF для проверки нуля.";
-                    return d.Mechanical ? "Считайте показание стрелки при нуле. В разделе «Завершение и протокол» [J] внесите его и нажмите «Проверить ноль»." :
-                        "Давление сброшено. В разделе «Завершение и протокол» [J] нажмите «Проверить ноль».";
+                    return d.Mechanical ? "Считайте показание стрелки при нуле. Нажмите [F6], введите показание и подтвердите проверку нуля." :
+                        "Давление сброшено. Нажмите [F6] — «Проверить ноль».";
                 }
                 if (s.ValveOpen) return "Ноль сохранён. Полностью закройте вентиль выбранного датчика.";
                 if (s.SignalConnected) return "Отсоедините токовый кабель датчика от ИКСУ.";
@@ -33,8 +33,8 @@ namespace Laboratory
                 if (s.PneumaticConnected) return "Отсоедините шланг помпы от коллектора.";
                 if (powered) return "Выключите ИКСУ кнопкой ON/OFF.";
                 if (string.IsNullOrWhiteSpace(s.StudentName) || string.IsNullOrWhiteSpace(s.StudentGroup))
-                    return "Откройте «Завершение и протокол» [J], укажите ФИО и группу.";
-                return "Нажмите «Завершить работу» в разделе «Завершение и протокол» [J].";
+                    return "Нажмите [F6], укажите ФИО, группу и заключение по прибору.";
+                return "Нажмите [F6], затем «Завершить работу».";
             }
             if (!s.ConnectionsReady || s.Phase == LabPhase.Preparation || s.Phase == LabPhase.TrialPressure || s.Phase == LabPhase.TrialZero)
                 return Next(s, false, powered);
@@ -56,7 +56,7 @@ namespace Laboratory
             float pressure = LabDefinition.Convert(manifoldMpa, "МПа", d.Unit);
             if (!s.TargetReached && UnityEngine.Mathf.Abs(pressure - s.Target) > d.TargetTolerance)
                 return (s.IsBackward ? "Обратный" : "Прямой") + " ход: установите по эталону " + s.Target + " " + d.Unit +
-                    (s.Target < 0 ? ". Помпа — вакуум." : ". Помпа — давление.") + " Точная регулировка — в журнале [J], сброс — клапаном помпы.";
+                    (s.Target < 0 ? ". Помпа — вакуум." : ". Помпа — давление.") + " Сброс — клапаном помпы.";
             if (d.Mechanical && !manualReading) return "Точка " + s.Target + " " + d.Unit + " установлена. Считайте стрелку манометра и внесите показание в журнал [J].";
             return "Точка " + s.Target + " " + d.Unit + " достигнута. Нажмите REC на ИКСУ для записи и перехода дальше. Будут записаны фактические показания приборов.";
         }

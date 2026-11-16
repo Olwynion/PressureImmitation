@@ -29,6 +29,8 @@ namespace IKCSU260.Input
         [SerializeField] private AudioSource beepSound;
     
         // События (API осталось без изменений)
+        public event Action OnAnyButton;
+        public bool SoundEnabled { get; set; } = true;
         public event Action OnPowerButton;
         public event Action OnBacklightButton;
         public event Action OnArchiveButton;
@@ -45,6 +47,8 @@ namespace IKCSU260.Input
         public event Action<int> OnDigitButton;
         public event Action OnMinusButton;
     
+        public void SetSound(bool enabled) { if (beepSound != null) beepSound.mute = !enabled; }
+
         public void Initialize()
         {
             RemoveAllListeners(); 
@@ -55,31 +59,33 @@ namespace IKCSU260.Input
         private void SetupButtonListeners()
         {
             // Управление
-            powerButton.Bind(() => OnPowerButton?.Invoke(), beepSound);
-            backlightButton.Bind(() => OnBacklightButton?.Invoke(), beepSound);
-            archiveButton.Bind(() => OnArchiveButton?.Invoke(), beepSound);
-            specialButton.Bind(() => OnSpecialButton?.Invoke(), beepSound);
-            nextStepButton.Bind(() => OnNextStepButton?.Invoke(), beepSound);
-            fastButton.Bind(() => OnFastButton?.Invoke(), beepSound);
+            powerButton.Bind(() => { OnAnyButton?.Invoke(); OnPowerButton?.Invoke(); }, beepSound);
+            backlightButton.Bind(() => { OnAnyButton?.Invoke(); OnBacklightButton?.Invoke(); }, beepSound);
+            archiveButton.Bind(() => { OnAnyButton?.Invoke(); OnArchiveButton?.Invoke(); }, beepSound);
+            specialButton.Bind(() => { OnAnyButton?.Invoke(); OnSpecialButton?.Invoke(); }, beepSound);
+            nextStepButton.Bind(() => { OnAnyButton?.Invoke(); OnNextStepButton?.Invoke(); }, beepSound);
+            fastButton.Bind(() => { OnAnyButton?.Invoke(); OnFastButton?.Invoke(); }, beepSound);
         
             // Навигация
-            enterButton.Bind(() => OnEnterButton?.Invoke(), beepSound);
-            escapeButton.Bind(() => OnEscapeButton?.Invoke(), beepSound);
-            shiftButton.Bind(() => OnShiftButton?.Invoke(), beepSound);
-            upButton.Bind(() => OnUpButton?.Invoke(), beepSound);
-            downButton.Bind(() => OnDownButton?.Invoke(), beepSound);
+            enterButton.Bind(() => { OnAnyButton?.Invoke(); OnEnterButton?.Invoke(); }, beepSound);
+            escapeButton.Bind(() => { OnAnyButton?.Invoke(); OnEscapeButton?.Invoke(); }, beepSound);
+            shiftButton.Bind(() => { OnAnyButton?.Invoke(); OnShiftButton?.Invoke(); }, beepSound);
+            upButton.Bind(() => { OnAnyButton?.Invoke(); OnUpButton?.Invoke(); }, beepSound);
+            downButton.Bind(() => { OnAnyButton?.Invoke(); OnDownButton?.Invoke(); }, beepSound);
         
             // Цифры (специальный метод для массива)
-            numericButtons.BindArray((index) => OnDigitButton?.Invoke(index), beepSound);
+            numericButtons.BindArray((index) => { OnAnyButton?.Invoke(); OnDigitButton?.Invoke(index); }, beepSound);
         
             // Минус
-            minusButton.Bind(() => OnMinusButton?.Invoke(), beepSound);
+            minusButton.Bind(() => { OnAnyButton?.Invoke(); OnMinusButton?.Invoke(); }, beepSound);
         }
 
         private void RemoveAllListeners()
         {
             powerButton?.onClick.RemoveAllListeners();
             backlightButton?.onClick.RemoveAllListeners();
+            foreach (var button in new[] { archiveButton, specialButton, nextStepButton, fastButton, enterButton, escapeButton, shiftButton, upButton, downButton, minusButton }) button?.onClick.RemoveAllListeners();
+            if (numericButtons != null) foreach (var button in numericButtons) button?.onClick.RemoveAllListeners();
         }
     }
 }

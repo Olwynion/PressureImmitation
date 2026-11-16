@@ -67,6 +67,17 @@ namespace Laboratory
             for (int i = 0; i < Count; i++) _pressures[i] = 0f;
         }
 
+        public float[] CapturePressures() => (float[])_pressures.Clone();
+        public void RestorePressures(float[] values)
+        {
+            if (values == null || values.Length != Count) throw new System.ArgumentException("Неверное число ветвей");
+            for (int i = 0; i < Count; i++)
+            {
+                if (!LabDefinition.Finite(values[i])) throw new System.ArgumentException("Неверное давление ветви");
+                _pressures[i] = values[i];
+            }
+        }
+
         public void Observe(float manifoldPressure)
         {
             if (!LabDefinition.Finite(manifoldPressure)) return;

@@ -1,3 +1,4 @@
+using System.IO;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -83,6 +84,7 @@ namespace IKCSU260.Menu
             CreateCalibrationMenu(calibration);
             CreateSettingsMenu(setup);
             CreateArchiveMenu(archive);
+            LoadDeviceState();
         }
         #endregion
 
@@ -202,6 +204,14 @@ namespace IKCSU260.Menu
             mainController?.EnterPressureVerification();
         }
 
+        public void RestoreLaboratory(global::Laboratory.LabProgressFile saved)
+        {
+            Laboratory = global::Laboratory.LabSession.Restore(saved.Session);
+            calibrationData = saved.Calibration;
+            PressureVerificationConfigured = saved.Configured;
+            ResetToMainMenu();
+        }
+
         private void CreateSettingsMenu(MenuNode parent)
         {
             var mc = FindObjectOfType<MainController.MainController>(true);
@@ -237,10 +247,20 @@ namespace IKCSU260.Menu
         {
             var mc = FindObjectOfType<MainController.MainController>(true);
             AddActionNode(parent, "ArchiveView", "Просмотр архива", () => mc?.EnterArchiveList());
+            var objects = new MenuNode("StandardObjects", "Станд. объекты");
+            for (int i = 0; i < 10; i++)
+            {
+                int number = i;
+                AddActionNode(objects, "Object" + i, "ОБСТ_" + i, () => { settings.archiveObject = "ОБСТ_" + number; SaveDeviceState(); mc?.ShowMessage(settings.archiveObject, 1f); });
+            }
+            parent.AddChild(objects);
+            AddActionNode(parent, "UserObjects", "Польз. объекты", () => mc?.ShowMessage("Объекты с ПК\nне загружены", 2f));
+            AddActionNode(parent, "ArchivePeriod", "Период записи", () => mc?.EnterArchiveParameter("Период записи, с", settings.archivePeriod, 0, 255, value => settings.archivePeriod = value));
+            AddActionNode(parent, "SensorSerial", "Зав. номер датч.", () => mc?.EnterArchiveParameter("Зав. номер датч.", settings.sensorSerial, 0, 65535, value => settings.sensorSerial = value));
+            AddActionNode(parent, "Ambient", "Твнешней среды", () => mc?.EnterArchiveParameter("Твнешней среды, °С", settings.ambientTemperature, -128, 127, value => settings.ambientTemperature = value));
             AddActionNode(parent, "ArchiveClear", "Удаление архива", () =>
             {
-                ClearArchive();
-                mc?.ShowMessage("Архив очищен", 2.0f);
+                if (Workbench != null) Workbench.AskDecision("Удалить все кадры архива ИКСУ? Протоколы лабораторных останутся сохранены.", () => { ClearArchive(); mc?.ShowMessage("Архив очищен", 2.0f); Workbench.SetJournalOpen(false); });
             });
         }
 
@@ -527,7 +547,8 @@ namespace IKCSU260.Menu
             {
                 pt.referenceValueBackward = refVal; pt.testValueBackward = testVal;
                 pt.backwardError = Mathf.Abs(testVal - refVal);
-                pt.variation = Mathf.Abs(pt.testValueForward - pt.testValueBackward) / range * 100f;
+                pt.variation = Mathf.Abs((pt.testValueForward - pt.referenceValueForward) -
+                    (pt.testValueBackward - pt.referenceValueBackward)) / range * 100f;
                 pt.relativeError = Mathf.Max(pt.forwardError, pt.backwardError) / range * 100f;
                 pt.backwardCompleted = true;
                 calibrationData.currentCalibrationStep--;
@@ -628,7 +649,8 @@ namespace IKCSU260.Menu
             sbFinal.AppendLine($"Макс.вар: {maxVariation:F2}%");
             sbFinal.AppendLine($"Допуск: {accuracy:0.##}%");
             sbFinal.AppendLine("-----------------------");
-            sbFinal.AppendLine(!complete ? "НЕ ЗАВЕРШЕНО" : Mathf.Max(maxGamma, maxVariation) <= accuracy ? "РЕЗУЛЬТАТ: ГОДЕН" : "РЕЗУЛЬТАТ: НЕ ГОДЕН");
+            sbFinal.AppendLine(Laboratory != null && Laboratory.Mode == global::Laboratory.LabMode.Assessment && !Laboratory.ShutdownCompleted ?
+                "Заключение: студент" : !complete ? "НЕ ЗАВЕРШЕНО" : Mathf.Max(maxGamma, maxVariation) <= accuracy ? "РЕЗУЛЬТАТ: ГОДЕН" : "РЕЗУЛЬТАТ: НЕ ГОДЕН");
             resultPages.Add(sbFinal.ToString());
         }
         #endregion
@@ -636,16 +658,19 @@ namespace IKCSU260.Menu
         #region Archive Management
         public void AddToArchive(string title, string desc, string fullData)
         {
+            if (archiveRecords.Count >= 1000) { mainController?.ShowMessage("Архив заполнен\nУдалите кадры", 2f); return; }
+            if (archiveRecords.Count >= 1000) { mainController?.ShowMessage("Архив заполнен", 2f); return; }
             archiveRecords.Add(new ArchiveRecord
             {
                 id = nextRecordId++,
                 timestamp = GetDeviceTime(),
                 title = title,
                 description = desc,
-                fullData = fullData
+                fullData = "Объект: " + settings.archiveObject + "\nЗав. №: " + settings.sensorSerial + "\nТсреды: " + settings.ambientTemperature + " °C\n" + fullData
             });
+            SaveDeviceState();
         }
-        public void ClearArchive() { archiveRecords.Clear(); nextRecordId = 1; }
+        public void ClearArchive() { archiveRecords.Clear(); nextRecordId = 1; SaveDeviceState(); }
         #endregion
 
         #region Data Structures
@@ -662,6 +687,8 @@ namespace IKCSU260.Menu
         [System.Serializable]
         public class DeviceSettings
         {
+            public int archivePeriod = 0, sensorSerial = 0, ambientTemperature = 0;
+            public string archiveObject = "ОБСТ_0";
             public int averaging = 10;
             public int precision = 3;
             public bool relayTest = false;
@@ -758,6 +785,109 @@ namespace IKCSU260.Menu
             }
         }
         #endregion
+        #region Additional device functions
+
+        [Serializable] private sealed class SavedRecord
+        {
+            public int id;
+            public string timestamp, title, description, fullData;
+        }
+        [Serializable] private sealed class SavedDevice
+        {
+            public int version = 1;
+            public DeviceSettings settings;
+            public long clockTicks;
+            public List<SavedRecord> records = new List<SavedRecord>();
+            public List<Hotkey> hotkeys = new List<Hotkey>();
+        }
+        [Serializable] private sealed class Hotkey
+        {
+            public int digit;
+            public bool measurement;
+            public string unit;
+            public CalibrationData configuration;
+        }
+        private List<Hotkey> _hotkeys = new List<Hotkey>();
+        private bool IsDiagnosticRun => Array.IndexOf(Environment.GetCommandLineArgs(), "--lab-acceptance") >= 0;
+        private string DevicePath => Path.Combine(Application.persistentDataPath, "IksuDevice.json");
+
+        public void SaveDeviceState()
+        {
+            if (!Application.isPlaying || IsDiagnosticRun) return;
+            var data = new SavedDevice { settings = settings, clockTicks = settings.timeOffset.Ticks, hotkeys = _hotkeys };
+            foreach (var item in archiveRecords) data.records.Add(new SavedRecord { id = item.id, timestamp = item.timestamp.ToString("O"), title = item.title, description = item.description, fullData = item.fullData });
+            try
+            {
+                string temp = DevicePath + ".tmp";
+                File.WriteAllText(temp, JsonUtility.ToJson(data));
+                if (File.Exists(DevicePath)) File.Replace(temp, DevicePath, DevicePath + ".bak"); else File.Move(temp, DevicePath);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            { Debug.LogWarning("Архив ИКСУ не сохранён: " + ex.Message); }
+        }
+
+        private void LoadDeviceState()
+        {
+            if (!Application.isPlaying || IsDiagnosticRun || !File.Exists(DevicePath)) return;
+            try
+            {
+                if (new FileInfo(DevicePath).Length > 8000000) throw new InvalidDataException("Некорректный размер архива");
+                var data = JsonUtility.FromJson<SavedDevice>(File.ReadAllText(DevicePath));
+                if (data == null || data.version != 1 || data.settings == null || data.records == null || data.records.Count > 1000) throw new InvalidDataException("Повреждён архив");
+                var restored = new List<ArchiveRecord>();
+                foreach (var row in data.records)
+                {
+                    if (row == null || !DateTime.TryParse(row.timestamp, null, System.Globalization.DateTimeStyles.RoundtripKind, out var date)) throw new InvalidDataException("Повреждена дата кадра");
+                    restored.Add(new ArchiveRecord { id = row.id, timestamp = date, title = row.title, description = row.description, fullData = row.fullData });
+                }
+                settings = data.settings;
+                settings.averaging = Mathf.Clamp(settings.averaging, 1, 100); settings.precision = Mathf.Clamp(settings.precision, 0, 4);
+                settings.archivePeriod = Mathf.Clamp(settings.archivePeriod, 0, 255); settings.contrast = Mathf.Clamp(settings.contrast, 0, 100);
+                settings.sensorSerial = Mathf.Clamp(settings.sensorSerial, 0, 65535); settings.ambientTemperature = Mathf.Clamp(settings.ambientTemperature, -128, 127);
+                settings.timeOffset = TimeSpan.FromTicks(data.clockTicks);
+                archiveRecords.Clear(); archiveRecords.AddRange(restored); nextRecordId = 1;
+                foreach (var row in restored) nextRecordId = Math.Max(nextRecordId, row.id + 1);
+                _hotkeys = data.hotkeys ?? new List<Hotkey>();
+            }
+            catch (Exception ex) when (ex is IOException || ex is ArgumentException)
+            { Debug.LogWarning("Архив ИКСУ не прочитан; исходный файл сохранён: " + ex.Message); }
+        }
+
+        public void RestoreDeviceSettings(DeviceSettings saved, long clockTicks)
+        {
+            if (saved == null) return;
+            settings = JsonUtility.FromJson<DeviceSettings>(JsonUtility.ToJson(saved));
+            settings.timeOffset = TimeSpan.FromTicks(clockTicks);
+        }
+
+        public void AssignHotkey(int digit, bool measurement, string unit = "МПа")
+        {
+            if (digit < 1 || digit > 6) return;
+            _hotkeys.RemoveAll(key => key.digit == digit);
+            _hotkeys.Add(new Hotkey { digit = digit, measurement = measurement, unit = unit, configuration = JsonUtility.FromJson<CalibrationData>(JsonUtility.ToJson(calibrationData)) });
+            SaveDeviceState();
+        }
+
+        public bool InvokeHotkey(int digit)
+        {
+            var key = _hotkeys.Find(item => item != null && item.digit == digit);
+            if (key == null) return false;
+            if (key.measurement) { mainController?.StartPressureMeasurement(); mainController?.RestoreMeasurementUnit(key.unit); }
+            else
+            {
+                if (key.configuration == null) return false;
+                // Текущие точки лабораторной не заменяются содержимым горячей кнопки.
+                calibrationData.testSensorType = key.configuration.testSensorType;
+                calibrationData.refSensorUnit = key.configuration.refSensorUnit;
+                calibrationData.testSensorUnit = key.configuration.testSensorUnit;
+                calibrationData.outputSignal = key.configuration.outputSignal;
+                calibrationData.lowerLimit = key.configuration.lowerLimit; calibrationData.upperLimit = key.configuration.upperLimit;
+                PressureVerificationConfigured = true; mainController?.EnterPressureVerification();
+            }
+            return true;
+        }
+        #endregion
+
     }
 }
 

@@ -122,7 +122,26 @@ namespace Laboratory.Diagnostics
         {
             yield return new WaitForSecondsRealtime(0.2f);
             yield return new WaitForEndOfFrame();
-            ScreenCapture.CaptureScreenshot(Path.Combine(_output, name + ".png"));
+            var camera = Camera.main;
+            if (camera == null) { ScreenCapture.CaptureScreenshot(Path.Combine(_output, name + ".png")); yield break; }
+            var overlays = FindObjectsOfType<Canvas>().Where(c => c.renderMode == RenderMode.ScreenSpaceOverlay).ToArray();
+            var previous = camera.targetTexture;
+            var target = RenderTexture.GetTemporary(Screen.width, Screen.height, 24);
+            var active = RenderTexture.active;
+            var texture = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
+            try
+            {
+                foreach (var canvas in overlays) { canvas.renderMode = RenderMode.ScreenSpaceCamera; canvas.worldCamera = camera; canvas.planeDistance = camera.nearClipPlane + .1f; }
+                Canvas.ForceUpdateCanvases(); camera.targetTexture = target; camera.Render(); RenderTexture.active = target;
+                texture.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0); texture.Apply();
+                File.WriteAllBytes(Path.Combine(_output, name + ".png"), texture.EncodeToPNG());
+            }
+            finally
+            {
+                camera.targetTexture = previous; RenderTexture.active = active;
+                foreach (var canvas in overlays) { canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.worldCamera = null; }
+                RenderTexture.ReleaseTemporary(target); Destroy(texture);
+            }
             yield return new WaitForSecondsRealtime(0.15f);
         }
 
@@ -143,6 +162,14 @@ namespace Laboratory.Diagnostics
             _player = FindObjectOfType<PlayerController>();
             _iksu = FindObjectsOfType<IKSU_260>(true).First(i => i.name == "ИКСУ-260");
             Check(_wb != null && _wb.Ports != null, "Laboratory and physical ports install in Player");
+            Check(_wb.SetTestPressure(), "Hidden pressure command works in an ordinary Player launch");
+            if (LabTestControls.Enabled)
+            {
+                LabTestControls.TryGetPressure(_wb.Session, out float target);
+                Check(Mathf.Abs(_pressure.GetPressureInMPa() - target) < .000001f, "Test command sets exact expected pressure");
+            }
+            _pressure.ResetPressure();
+            Check(!_wb.SkipTestHold(), "Hold skip cannot act before the hold phase");
             _iksu.Interact(_player.transform);
             yield return new WaitForSecondsRealtime(2);
             Hardware("powerButton"); yield return new WaitForSecondsRealtime(0.7f);
@@ -158,6 +185,12 @@ namespace Laboratory.Diagnostics
             _iksu.StopInteraction();
             yield return CheckOutlineOcclusion();
             yield return CheckPumpReliefAndMeasurement();
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "--hint-layout-only") >= 0)
+            {
+                Stage("Held instrument and pump hint layout checked");
+                yield break;
+            }
+            yield return CheckDeviceFeatures();
 
             foreach (LabKind kind in Enum.GetValues(typeof(LabKind)))
             foreach (LabMode mode in Enum.GetValues(typeof(LabMode)))
@@ -172,6 +205,7 @@ namespace Laboratory.Diagnostics
 
                 Stage(kind + " / " + mode + " / complete laboratory");
                 yield return PrepareCase(mode);
+                yield return CheckVisualSizes();
                 yield return CorrectCycle();
                 yield return Shutdown(true);
                 Check(_wb.Session.WorkCompleted, "Measurements and shutdown completed");
@@ -188,6 +222,51 @@ namespace Laboratory.Diagnostics
             Check(_wb.Session.Mode == nextMode && _wb.Session.Phase == LabPhase.Preparation, "Mode button starts a fresh session after safe shutdown");
             Check(FindObjectsOfType<Transform>().All(t => t.GetComponents<Component>().All(c => c != null)), "No missing scripts in loaded scene");
             Check(_errors.Count == 0, "No runtime errors or exceptions");
+        }
+
+        private IEnumerator CheckDeviceFeatures()
+        {
+            if (!_iksu.IsActive) _iksu.Interact(_player.transform);
+            if (!_main.IsPowered) Hardware("powerButton");
+            Hardware("escapeButton");
+            SelectMenuItem("archive"); Hardware("enterButton");
+            CollectionAssertArchive();
+            SelectMenuItem("ArchivePeriod"); Hardware("enterButton");
+            Hardware("shiftButton"); Digit(1); Hardware("enterButton");
+            Check(_menu.GetSettings().archivePeriod == 1, "Archive period accepts seconds");
+            Hardware("escapeButton");
+            SelectMenuItem("measurement"); Hardware("enterButton"); SelectMenuItem("Давление"); Hardware("enterButton");
+            Hardware("specialButton"); Digit(2);
+            Hardware("escapeButton"); Digit(2);
+            Check(_main.GetCurrentState() == MainController.AppState.Measurement, "PROGR assigns a real 1–6 hotkey and recalls measurement");
+            int before = _menu.GetArchiveRecords().Count;
+            Hardware("archiveButton"); yield return new WaitForSecondsRealtime(1.2f);
+            Check(_main.IsArchiveRecording && _menu.GetArchiveRecords().Count >= before + 2, "Periodic archive records without extra REC presses");
+            Hardware("escapeButton"); before = _menu.GetArchiveRecords().Count;
+            yield return new WaitForSecondsRealtime(1.2f);
+            Check(!_main.IsArchiveRecording && _menu.GetArchiveRecords().Count == before, "BACK stops periodic archive");
+            _menu.GetSettings().archivePeriod = 0;
+            _iksu.StopInteraction(); _wb.Select(LabKind.Pressure76);
+        }
+
+        private void CollectionAssertArchive()
+        {
+            Check(_menu.CurrentNode.GetChildren().Select(n => n.displayName).SequenceEqual(new[] {
+                "Просмотр архива", "Станд. объекты", "Польз. объекты", "Период записи", "Зав. номер датч.", "Твнешней среды", "Удаление архива" }),
+                "Archive menu follows device manual");
+        }
+
+        private IEnumerator CheckVisualSizes()
+        {
+            foreach (var size in new[] { new Vector2Int(1920, 1080), new Vector2Int(1280, 720), new Vector2Int(800, 1280) })
+            {
+                Screen.SetResolution(size.x, size.y, false); yield return new WaitForSecondsRealtime(.4f);
+                _wb.SetJournalOpen(false); Canvas.ForceUpdateCanvases();
+                yield return Screenshot(_wb.Session.Definition.Number + "-" + _wb.Session.Mode + "-" + size.x + "x" + size.y);
+                var guide = (TextMeshProUGUI)typeof(LabWorkbench).GetField("_learningText", Private).GetValue(_wb);
+                if (guide.gameObject.activeInHierarchy) { guide.ForceMeshUpdate(); Check(!guide.isTextOverflowing, "Step text fits " + size); }
+            }
+            Screen.SetResolution(1600, 1000, false); yield return new WaitForSecondsRealtime(.3f);
         }
 
         private IEnumerator CheckPumpReliefAndMeasurement()
@@ -219,6 +298,20 @@ namespace Laboratory.Diagnostics
             yield return new WaitForSecondsRealtime(.3f);
             Check(Mathf.Abs(previous - _pressure.GetPressureInMPa()) < .00001f, "Closing relief stops pressure loss");
             yield return Screenshot("pump-relief-held");
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "--hint-layout-only") >= 0)
+            {
+                _iksu.Interact(_player.transform);
+                yield return new WaitForSecondsRealtime(.5f);
+                foreach (var size in new[] { new Vector2Int(1920, 1080), new Vector2Int(1280, 720), new Vector2Int(800, 1280) })
+                {
+                    Screen.SetResolution(size.x, size.y, false);
+                    yield return new WaitForSecondsRealtime(.5f);
+                    yield return Screenshot("pump-and-iksu-" + size.x + "x" + size.y);
+                }
+                _iksu.StopInteraction();
+                Screen.SetResolution(1600, 1000, false);
+                yield return new WaitForSecondsRealtime(.3f);
+            }
             interaction.ActivateTarget(control, control.GetInteractionKey());
             Check(pump.IsActive && !control.IsActive, "Leaving relief control keeps pump held");
             pump.StopInteraction();
@@ -325,6 +418,7 @@ namespace Laboratory.Diagnostics
 
         private IEnumerator PrepareCase(LabMode mode)
         {
+            _wb.Session.SetFault(LabFault.Healthy);
             _wb.SetJournalOpen(false);
             if (!_iksu.IsActive) _iksu.Interact(_player.transform);
             yield return null;
@@ -507,6 +601,9 @@ namespace Laboratory.Diagnostics
             Check(s.Phase == LabPhase.Preparation && RecordedCount() == 0, "Breaking circuit invalidates measurements");
             Connect(LabPortKind.Reference, LabPortKind.Interface);
             Journal(5); Journal(15);
+            Check(s.Phase != LabPhase.Cancelled, "New cycle waits for confirmation");
+            var decision = (GameObject)typeof(LabWorkbench).GetField("_decision", Private).GetValue(_wb);
+            decision.GetComponentsInChildren<Button>().First(b => b.name == "Подтвердить").onClick.Invoke();
             Check(s.Phase == LabPhase.Cancelled, "New-cycle action aborts and opens safe shutdown");
             var modeButtons = (List<Button>)typeof(LabWorkbench).GetField("_modeButtons", Private).GetValue(_wb);
             LabMode originalMode = s.Mode;
@@ -541,6 +638,11 @@ namespace Laboratory.Diagnostics
                 Record(); Check(s.Rows[i].ForwardDone, "Forward point recorded: " + i);
                 if (i == 0)
                 {
+                    var snapshot = JsonUtility.FromJson<LabProgressFile>(JsonUtility.ToJson(_wb.CaptureProgress()));
+                    int savedIndex = s.Index;
+                    _wb.RestoreProgress(snapshot); s = _wb.Session;
+                    Check(s.Index == savedIndex && s.Rows[0].ForwardDone && s.ConnectionsReady,
+                        "Serialized session restores recorded point, configuration and physical connections");
                     int nextIndex = s.Index;
                     Hardware("escapeButton");
                     Check(s.Rows[0].ForwardDone && s.Phase == LabPhase.Forward, "BACK preserves an already recorded point");
@@ -556,11 +658,21 @@ namespace Laboratory.Diagnostics
             yield return SetPressure(d.HoldPressure - d.TargetTolerance * 3);
             Check(s.HoldElapsed == 0, "Pressure departure resets continuous hold");
             yield return SetPressure(d.HoldPressure);
-            Stage(d.Number + " / " + s.Mode + " / real-time hold x10");
-            float started = Time.realtimeSinceStartup;
-            yield return RegulateHold(d.HoldPressure, 40f);
-            Check(s.Phase == LabPhase.Backward && Time.realtimeSinceStartup - started >= 28,
-                "300 educational seconds require approximately 30 real seconds at x10");
+            if (LabTestControls.Enabled)
+            {
+                Check(_wb.SkipTestHold(), "Hidden test command skips hold after forward points");
+                Check(s.Phase == LabPhase.Backward && s.HoldElapsed >= d.HoldSeconds && RecordedCount() == recorded,
+                    "Test hold skip starts backward pass without recording any points");
+            }
+            else
+            {
+                Check(!_wb.SkipTestHold(), "Ordinary launch cannot skip the five-minute hold");
+                Stage(d.Number + " / " + s.Mode + " / real-time hold x10");
+                float started = Time.realtimeSinceStartup;
+                yield return RegulateHold(d.HoldPressure, 40f);
+                Check(s.Phase == LabPhase.Backward && Time.realtimeSinceStartup - started >= 28,
+                    "300 educational seconds require approximately 30 real seconds at x10");
+            }
             for (int i = d.PointCount - 1; i >= 0; i--)
             {
                 yield return SetPressure(d.Target(i)); Record(); Check(s.Rows[i].BackwardDone, "Backward point recorded: " + i);
@@ -604,6 +716,7 @@ namespace Laboratory.Diagnostics
             Hardware("escapeButton");
             Check(_menu.CurrentNode.id == "root", "BACK exits working mode to main menu");
             Hardware("powerButton"); yield return null;
+            if (complete) s.SetStudentConclusion(s.Verdict);
             _wb.OpenCompletion(); Check(_wb.FinishWork(), "Safe shutdown completes");
             Check(s.WorkCompleted == complete, "Aborted and completed procedures remain distinct");
             string html = _wb.SavePrintableProtocol(false);

@@ -45,6 +45,7 @@ public class PressureController : MonoBehaviour
     [SerializeField] private bool useMPa = true;
 
     public bool VacuumMode { get; private set; }
+    public bool SupportsVacuum => _laboratoryMode && minValue < 0f;
     private bool _laboratoryMode;
     private Laboratory.LabWorkbench _workbench;
     public float PassivePressureChangeMpa { get; private set; }

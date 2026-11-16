@@ -31,6 +31,8 @@ namespace IKCSU260.MainController
         private bool isPowerOn = false;
         private bool _resumePressureVerification;
         private bool _resumeMeasurement;
+        public bool IsInitialized { get; private set; }
+        private bool _initializing;
         private bool isBacklightOn = true;
         private bool isEditingRange = false;
         private bool editingUpperLimit = false;
@@ -58,19 +60,31 @@ namespace IKCSU260.MainController
         {
             Off, MainMenu, Measurement, Calibration, RangeSetup, CalibrationProcess, PressureVerification,
             Editing, ArchiveList, ArchiveRecordView, InfoView, TemporaryMessage,
-            SetupAverage, SetupPrecision, SetupTime, SetupDate, SetupContrast
+            SetupAverage, SetupPrecision, SetupTime, SetupDate, SetupContrast, ArchiveParameter, ProgramKey
         }
         #endregion
 
         #region Unity Lifecycle
         private void Start()
         {
-            InitializeSystems();
-            SetupEventHandlers();
+            EnsureInitialized();
         }
 
-        private void Update()
+        public void EnsureInitialized()
         {
+            if (IsInitialized || _initializing) return;
+            _initializing = true;
+            try { InitializeSystems(); SetupEventHandlers(); IsInitialized = true; }
+            finally { _initializing = false; }
+        }
+
+        private void Update() => TickDevice();
+
+        public void TickDevice()
+        {
+            if (!IsInitialized || _tickFrame == Time.frameCount) return;
+            _tickFrame = Time.frameCount;
+            TickDeviceFeatures(Time.unscaledDeltaTime);
             // ГЛАВНОЕ: Если выключено, ничего не обновляем!
             if (!isPowerOn) return;
 
@@ -79,6 +93,7 @@ namespace IKCSU260.MainController
             UpdateMeasurementLogic();
             HandleTemporaryMessage();
             UpdateRealtimeDisplay();
+            if (_periodicArchive) displayManager.UpdateStatus("Архив");
         }
         #endregion
 
@@ -114,7 +129,8 @@ namespace IKCSU260.MainController
             inputHandler.OnEnterButton += HandleEnterButton;
             inputHandler.OnEscapeButton += HandleEscapeButton;
             inputHandler.OnNextStepButton += HandleNextStepButton;
-            inputHandler.OnSpecialButton += () => { };
+            inputHandler.OnSpecialButton += HandleProgram;
+            inputHandler.OnAnyButton += () => { _idleSeconds = 0; };
             inputHandler.OnFastButton += HandleFastButton;
             inputHandler.OnDigitButton += HandleDigitButton;
             inputHandler.OnMinusButton += HandleMinusButton;
@@ -191,6 +207,12 @@ namespace IKCSU260.MainController
             {
                 switch (currentState)
                 {
+                    case AppState.ArchiveParameter:
+                        RenderSetupInput(_parameterTitle, _parameterMinimum + "…" + _parameterMaximum, tempInputString);
+                        break;
+                    case AppState.ProgramKey:
+                        displayManager.DisplayText("Программа\nЗадайте номер\nклавишами 1…6", false, false);
+                        break;
                     case AppState.ArchiveList:
                         RenderArchiveList();
                         break;
@@ -213,7 +235,7 @@ namespace IKCSU260.MainController
                         RenderContrastSetup();
                         break;
                     case AppState.InfoView:
-                        displayManager.DisplayText("О приборе\nИКСУ-260Ex\nSW 1.2 PCB 1.3\nwww.elemer.ru", false, false);
+                        displayManager.DisplayText("ИКСУ-260\nУчебная модель\nНКГЖ.408741.003РЭ2", false, false);
                         break;
                     case AppState.RangeSetup:
                         break;
@@ -330,7 +352,7 @@ namespace IKCSU260.MainController
                 "Pэт: " + reference.ToString(format) + " " + data.refSensorUnit;
             if (!mechanical)
             {
-                float current = pressureBridge.CurrentCurrent;
+                float current = pressureMeasurement.CurrentCurrent;
                 float measured = Laboratory.LabDefinition.PressureFromCurrent(current, data.lowerLimit, data.upperLimit, data.outputSignal);
                 float actual = Laboratory.LabDefinition.Convert(pressureMeasurement.CurrentPressure, "МПа", data.testSensorUnit);
                 float error = Mathf.Abs(actual - measured) / (data.upperLimit - data.lowerLimit) * 100f;
@@ -374,6 +396,16 @@ namespace IKCSU260.MainController
         #region Input Handlers
         private void TogglePower()
         {
+            if (isPowerOn && menuSystem.Workbench != null && !menuSystem.Laboratory.CanFinish &&
+                menuSystem.Laboratory.Phase != Laboratory.LabPhase.Preparation && !_confirmedPowerOff)
+            {
+                menuSystem.Workbench.AskDecision("Выключить ИКСУ и прервать текущий цикл? Записанные точки сохранятся; измерения потребуется повторить.",
+                    () => { _confirmedPowerOff = true; TogglePower(); _confirmedPowerOff = false; menuSystem.Workbench.SetJournalOpen(false); });
+                return;
+            }
+            _periodicArchive = false;
+            _idleSeconds = 0;
+            menuSystem.SaveDeviceState();
             isPowerOn = !isPowerOn;
             displayManager.SetPowerState(isPowerOn);
             if (isPowerOn)
@@ -398,7 +430,7 @@ namespace IKCSU260.MainController
             {
                 currentState = AppState.Off;
                 if (menuSystem.Laboratory != null && menuSystem.Laboratory.Phase != Laboratory.LabPhase.Preparation)
-                    menuSystem.Laboratory.Cancel();
+                    menuSystem.Laboratory.Cancel("ИКСУ выключен до завершения измерений");
                 menuSystem.GetCalibrationData().isCalibrationActive = false;
                 pressureMeasurement.StopMeasurement();
                 
@@ -421,6 +453,11 @@ namespace IKCSU260.MainController
 
         private void HandleArchiveButton()
         {
+            if (currentState == AppState.Measurement || currentState == AppState.CalibrationProcess || currentState == AppState.PressureVerification)
+            {
+                TriggerArchive();
+                if (currentState == AppState.Measurement) return;
+            }
             if (currentState == AppState.CalibrationProcess || currentState == AppState.PressureVerification)
             {
                 if (!menuSystem.GetCalibrationData().isCalibrationActive) StartCalibrationProcess();
@@ -450,7 +487,12 @@ namespace IKCSU260.MainController
 
         private void HandleNavigation(bool up)
         {
-            if (currentState == AppState.ArchiveList)
+            if (currentState == AppState.ArchiveParameter)
+            {
+                int.TryParse(tempInputString, out int value);
+                tempInputString = Mathf.Clamp(value + (up ? -1 : 1), _parameterMinimum, _parameterMaximum).ToString(); RenderMenu();
+            }
+            else if (currentState == AppState.ArchiveList)
             {
                 NavigateArchiveList(up);
             }
@@ -520,6 +562,8 @@ namespace IKCSU260.MainController
 
         private void HandleEnterButton()
         {
+            if (ApplyArchiveParameter()) return;
+            if (currentState == AppState.SetupContrast) menuSystem.SaveDeviceState();
             if (menuSystem.IsInResultsMode) return;
 
             switch (currentState)
@@ -536,9 +580,11 @@ namespace IKCSU260.MainController
                     break;
                 case AppState.SetupTime:
                     TryApplyTimeInput();
+                    if (currentState == AppState.SetupTime) displayManager.UpdateStatus("Неверное время ЧЧММСС");
                     break;
                 case AppState.SetupDate:
                     TryApplyDateInput();
+                    if (currentState == AppState.SetupDate) displayManager.UpdateStatus("Неверная дата ДДММГГГГ");
                     break;
                 case AppState.SetupContrast:
                 case AppState.InfoView:
@@ -564,6 +610,13 @@ namespace IKCSU260.MainController
 
         private void TryApplySettingsInput(Action<int> applyAction)
         {
+            int max = currentState == AppState.SetupAverage ? 100 : 4;
+            int min = currentState == AppState.SetupAverage ? 1 : 0;
+            if (!int.TryParse(tempInputString, out int value) || value < min || value > max) { displayManager.UpdateStatus("Допустимо " + min + "…" + max); return; }
+            int minimum = currentState == AppState.SetupAverage ? 1 : 0;
+            int maximum = currentState == AppState.SetupAverage ? 100 : 4;
+            if (!int.TryParse(tempInputString, out int candidate) || candidate < minimum || candidate > maximum)
+            { displayManager.UpdateStatus("Допустимо " + minimum + "…" + maximum); return; }
             if (int.TryParse(tempInputString, out int val))
             {
                 applyAction(val);
@@ -634,6 +687,10 @@ namespace IKCSU260.MainController
 
         private void HandleEscapeButton()
         {
+            _periodicArchive = false;
+            if (currentState == AppState.ArchiveParameter) { currentState = AppState.MainMenu; RenderMenu(); return; }
+            if (currentState == AppState.ProgramKey) { currentState = _programReturn; RenderWorkingMode(); return; }
+            if (currentState == AppState.SetupContrast) { menuSystem.GetSettings().contrast = _contrastOriginal; displayManager.SetDisplayContrast(_contrastOriginal); }
             switch (currentState)
             {
                 case AppState.ArchiveRecordView:
@@ -683,6 +740,7 @@ namespace IKCSU260.MainController
 
         private void HandleDigitButton(int digit)
         {
+            if (HandleFeatureDigit(digit)) return;
             if (IsSetupState())
             {
                 int maxLen = currentState switch {
@@ -713,6 +771,7 @@ namespace IKCSU260.MainController
 
         private void HandleMinusButton()
         {
+            if (currentState == AppState.ArchiveParameter && _parameterMinimum < 0) { tempInputString = tempInputString.StartsWith("-") ? tempInputString.Substring(1) : "-" + tempInputString; RenderMenu(); return; }
             if (currentState != AppState.RangeSetup && currentState != AppState.Editing) return;
             currentInput = currentInput.StartsWith("-") ? currentInput.Substring(1) : "-" + currentInput;
             if (currentState == AppState.RangeSetup) UpdateRangeSetupDisplay();
@@ -781,11 +840,12 @@ namespace IKCSU260.MainController
         private bool IsSetupState()
         {
             return currentState == AppState.SetupAverage || currentState == AppState.SetupPrecision ||
-                   currentState == AppState.SetupTime || currentState == AppState.SetupDate;
+                   currentState == AppState.SetupTime || currentState == AppState.SetupDate || currentState == AppState.ArchiveParameter;
         }
 
         private void GoBackToMenu()
         {
+            menuSystem.SaveDeviceState();
             currentState = AppState.MainMenu;
             menuSystem.GoBack();
             RenderMenu();
@@ -816,7 +876,7 @@ namespace IKCSU260.MainController
         public void EnterSetupPrecision() { currentState = AppState.SetupPrecision; tempInputString = menuSystem.GetSettings().precision.ToString(); RenderMenu(); }
         public void EnterSetupTime() { currentState = AppState.SetupTime; tempInputString = menuSystem.GetDeviceTime().ToString("HHmmss"); RenderMenu(); }
         public void EnterSetupDate() { currentState = AppState.SetupDate; tempInputString = menuSystem.GetDeviceTime().ToString("ddMMyyyy"); RenderMenu(); }
-        public void EnterSetupContrast() { currentState = AppState.SetupContrast; RenderMenu(); }
+        public void EnterSetupContrast() { _contrastOriginal = menuSystem.GetSettings().contrast; currentState = AppState.SetupContrast; RenderMenu(); }
         public void EnterInfoView() { currentState = AppState.InfoView; RenderMenu(); }
 
         public void ShowMessage(string msg, float duration)
@@ -949,6 +1009,16 @@ namespace IKCSU260.MainController
         }
         public bool IsCalibrationActive() => menuSystem.GetCalibrationData()?.isCalibrationActive ?? false;
         public bool IsPowered => isPowerOn;
+        public void RestoreDevice(bool powered, int mode)
+        {
+            _resumePressureVerification = mode == (int)AppState.CalibrationProcess || mode == (int)AppState.PressureVerification;
+            _resumeMeasurement = mode == (int)AppState.Measurement;
+            _confirmedPowerOff = true;
+            if (powered != isPowerOn) TogglePower();
+            _confirmedPowerOff = false;
+            if (powered && _resumePressureVerification) EnterPressureVerification();
+            else if (powered && _resumeMeasurement) StartPressureMeasurement();
+        }
         public AppState GetCurrentState() => currentState;
         #endregion
         
@@ -973,5 +1043,115 @@ namespace IKCSU260.MainController
             emulationData.emulatedValue = (min + max) / 2f;
             ShowMessage($"{min}-{max} {unit}", 2f);
         }
+        #region Additional device functions
+
+        private int _tickFrame = -1, _contrastOriginal;
+        private bool _confirmedPowerOff, _periodicArchive;
+        private float _idleSeconds, _archiveElapsed;
+        private string _parameterTitle;
+        private int _parameterMinimum, _parameterMaximum;
+        private Action<int> _parameterApply;
+        private AppState _programReturn;
+        public bool IsArchiveRecording => _periodicArchive;
+
+        private void TickDeviceFeatures(float seconds)
+        {
+            if (!isPowerOn) return;
+            inputHandler.SetSound(menuSystem.GetSettings().soundEnabled);
+            _idleSeconds += seconds;
+            if (menuSystem.GetSettings().autoOff && _idleSeconds >= 900)
+            {
+                // Автовыключение является свойством прибора, а не действием студента.
+                _confirmedPowerOff = true; TogglePower(); _confirmedPowerOff = false;
+                return;
+            }
+            if (!_periodicArchive) return;
+            _archiveElapsed += seconds;
+            int period = menuSystem.GetSettings().archivePeriod;
+            if (period <= 0 || menuSystem.GetArchiveRecords().Count >= 1000) { _periodicArchive = false; return; }
+            if (_archiveElapsed >= period) { _archiveElapsed %= period; ArchiveFrame(); }
+        }
+
+        private void TriggerArchive()
+        {
+            if (menuSystem.GetSettings().archivePeriod == 0) ArchiveFrame();
+            else
+            {
+                _periodicArchive = !_periodicArchive;
+                _archiveElapsed = 0;
+                if (_periodicArchive) ArchiveFrame();
+                displayManager.UpdateStatus(_periodicArchive ? "Архив" : "Архивация остановлена");
+            }
+        }
+
+        private void ArchiveFrame()
+        {
+            if (pressureBridge != null) pressureBridge.SampleImmediately();
+            string value = pressureMeasurement.GetDisplayText();
+            var data = menuSystem.GetCalibrationData();
+            if (currentState != AppState.Measurement)
+            {
+                float reference = pressureMeasurement.ConvertPressure(pressureMeasurement.CurrentPressure, pressureMeasurement.BaseUnit, data.refSensorUnit);
+                value = "Рэт: " + reference.ToString("F" + menuSystem.GetSettings().precision) + " " + data.refSensorUnit +
+                    (pressureBridge == null ? "" : "\nI: " + pressureBridge.CurrentCurrent.ToString("F3") + " мА");
+            }
+            menuSystem.AddToArchive("Кадр измерений", value.Replace('\n', ' '), value);
+            displayManager.FlashDisplay(.15f);
+        }
+
+        public void EnterArchiveParameter(string title, int value, int minimum, int maximum, Action<int> apply)
+        {
+            _parameterTitle = title; _parameterMinimum = minimum; _parameterMaximum = maximum; _parameterApply = apply;
+            tempInputString = value.ToString(); currentState = AppState.ArchiveParameter; RenderMenu();
+        }
+
+        private bool ApplyArchiveParameter()
+        {
+            if (currentState != AppState.ArchiveParameter) return false;
+            if (!int.TryParse(tempInputString, out int value) || value < _parameterMinimum || value > _parameterMaximum)
+            { displayManager.UpdateStatus("Вне допустимого диапазона"); return true; }
+            _parameterApply(value); menuSystem.SaveDeviceState(); currentState = AppState.MainMenu; RenderMenu(); return true;
+        }
+
+        private void HandleProgram()
+        {
+            if (currentState == AppState.Measurement || currentState == AppState.CalibrationProcess || currentState == AppState.PressureVerification)
+            {
+                _programReturn = currentState; currentState = AppState.ProgramKey; RenderMenu();
+            }
+            else if (currentState == AppState.ArchiveParameter) { tempInputString = "0"; RenderMenu(); }
+            else if (currentState == AppState.SetupAverage) { tempInputString = "10"; RenderMenu(); }
+            else if (currentState == AppState.SetupPrecision) { tempInputString = "3"; RenderMenu(); }
+        }
+
+        private bool HandleFeatureDigit(int digit)
+        {
+            if (currentState == AppState.ProgramKey)
+            {
+                if (digit >= 1 && digit <= 6)
+                {
+                    menuSystem.AssignHotkey(digit, _programReturn == AppState.Measurement, pressureMeasurement.GetCurrentUnit());
+                    currentState = _programReturn; RenderWorkingMode();
+                }
+                return true;
+            }
+            if (currentState == AppState.MainMenu && menuSystem.CurrentNode?.id == "root" && digit >= 1 && digit <= 6)
+                return menuSystem.InvokeHotkey(digit);
+            return false;
+        }
+
+        public string MeasurementUnit => pressureMeasurement.GetCurrentUnit();
+
+        public void RestoreMeasurementUnit(string unit) { if (!string.IsNullOrEmpty(unit)) pressureMeasurement.SetUnit(unit); }
+
+        private void OnApplicationQuit() { if (menuSystem != null) menuSystem.SaveDeviceState(); }
+
+        private void RenderWorkingMode()
+        {
+            if (currentState == AppState.Measurement) displayManager.DisplayText(pressureMeasurement.GetDisplayText(), true, false);
+            else UpdateCalibrationDisplay();
+        }
+        #endregion
+
     }
 }

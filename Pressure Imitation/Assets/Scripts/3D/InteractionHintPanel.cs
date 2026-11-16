@@ -42,7 +42,9 @@ namespace ThreeD
         private void LateUpdate()
         {
             if (_canvas == null || _panel == null || _text == null || _group == null) return;
-            float width = Mathf.Min(720f, Mathf.Max(120f, _canvas.rect.width - 48f));
+            // Правая колонка оставляет нижние клавиши удерживаемого ИКСУ свободными.
+            bool portrait = _canvas.rect.height > _canvas.rect.width;
+            float width = Mathf.Max(120f, Mathf.Min(720f, _canvas.rect.width * (portrait ? 0.36f : 0.44f) - 24f));
             if (!Mathf.Approximately(width, _width)) { _width = width; _dirty = true; }
             if (_dirty)
             {
@@ -55,6 +57,8 @@ namespace ThreeD
                 width = Mathf.Min(width, Mathf.Max(360f, _text.GetPreferredValues(_text.text, Mathf.Infinity, Mathf.Infinity).x + 48f));
                 float height = _text.GetPreferredValues(_text.text, width - 48f, Mathf.Infinity).y + 28f;
                 _panel.sizeDelta = new Vector2(width, Mathf.Max(60f, height));
+                _panel.anchorMin = _panel.anchorMax = _panel.pivot = new Vector2(1f, 0f);
+                _panel.anchoredPosition = new Vector2(-24f, 24f);
                 _dirty = false;
             }
             bool visible = Time.timeScale > 0f &&

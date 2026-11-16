@@ -10,7 +10,8 @@ public class PressureMeasurement : MonoBehaviour
 
     // --- Внутренние данные ---
     private float _rawPressure = 0f; // Мгновенное физическое давление
-    private float _pressureSum;
+    private float _pressureSum, _rawCurrent, _currentSum;
+    private readonly Queue<float> _currentBuffer = new Queue<float>();
     private Queue<float> pressureBuffer = new Queue<float>(); // Буфер для сглаживания
     
     // --- Публичные свойства ---
@@ -32,7 +33,7 @@ public class PressureMeasurement : MonoBehaviour
     }
 
     public string BaseUnit { get; private set; } = "МПа";
-    public float CurrentCurrent { get; set; } // Ток (мА)
+    public float CurrentCurrent { get => _currentBuffer.Count == 0 ? _rawCurrent : _currentSum / _currentBuffer.Count; set => _rawCurrent = value; } // Ток (мА)
 
     private int currentUnitIndex = 0;
     private bool isActive = false;
@@ -49,6 +50,7 @@ public class PressureMeasurement : MonoBehaviour
         }
         currentUnitIndex = 0;
         _rawPressure = 0f;
+        _rawCurrent = 0f; _currentBuffer.Clear(); _currentSum = 0f;
         pressureBuffer.Clear(); _pressureSum = 0f;
         isActive = false;
         
@@ -67,6 +69,9 @@ public class PressureMeasurement : MonoBehaviour
     {
         isActive = true;
         updateTimer = 0f;
+        _currentBuffer.Clear(); _currentSum = 0;
+        _currentBuffer.Enqueue(_rawCurrent); _currentSum = _rawCurrent;
+        _currentBuffer.Enqueue(_rawCurrent); _currentSum += _rawCurrent;
         pressureBuffer.Clear(); _pressureSum = 0f;
         pressureBuffer.Enqueue(_rawPressure); _pressureSum += _rawPressure;
     }
@@ -94,6 +99,8 @@ public class PressureMeasurement : MonoBehaviour
 
         // 2. Пишем в буфер
         pressureBuffer.Enqueue(_rawPressure); _pressureSum += _rawPressure;
+        _currentBuffer.Enqueue(_rawCurrent); _currentSum += _rawCurrent;
+        while (_currentBuffer.Count > avgCount) _currentSum -= _currentBuffer.Dequeue();
 
         // 3. Чистим старое
         while (pressureBuffer.Count > avgCount)

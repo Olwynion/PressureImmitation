@@ -13,10 +13,20 @@ namespace Laboratory
         private Transform _referenceGuide, _referenceInput, _referenceSource;
         private readonly List<Object> _owned = new List<Object>();
 
+        public LabConnectionPorts InstallPorts(LabWorkbench workbench, FlexibleConnection hose)
+        {
+            if (_signal == null || hose == null || _referenceSource == null || _referenceInput == null) return null;
+            var ports = gameObject.AddComponent<LabConnectionPorts>();
+            ports.Initialize(workbench, hose, _signal, _referenceSource, _referenceInput,
+                _vacuumSignalAnchors[_vacuumSignalAnchors.Length - 1]);
+            return ports;
+        }
+
         public void Initialize(Transform signalRoot, PressureReadout[] readouts)
         {
             if (signalRoot == null || !signalRoot.TryGetComponent(out _signal)) return;
             _originalSignalAnchors = _signal.GetAnchors();
+            RouteCurrentCableOutsideCase();
             var all = Resources.FindObjectsOfTypeAll<Transform>();
             Transform pumpOutlet = null, iksuInput = null;
             foreach (var t in all)
@@ -28,6 +38,22 @@ namespace Laboratory
             if (pumpOutlet != null && iksuInput != null) CreateReference(pumpOutlet, iksuInput);
             foreach (var readout in readouts)
                 if (readout.name == "PD3 Details") CreateVacuumPort(readout.DisplayTransform);
+        }
+
+        private void RouteCurrentCableOutsideCase()
+        {
+            var input = _originalSignalAnchors[0];
+            var body = input.parent;
+            var exit = body.InverseTransformPoint(_originalSignalAnchors[1].position);
+            float side = body.InverseTransformPoint(input.position).z + 2.3f;
+            var upper = Anchor("IKSU signal outside upper corner", body,
+                body.TransformPoint(new Vector3(exit.x, 4f, side)));
+            var lower = Anchor("IKSU signal outside lower corner", body,
+                body.TransformPoint(new Vector3(exit.x, -0.6f, side - 0.5f)));
+            var route = new List<Transform>(_originalSignalAnchors);
+            route.Insert(2, upper); route.Insert(3, lower);
+            _originalSignalAnchors = route.ToArray();
+            _signal.SetAnchors(_originalSignalAnchors);
         }
 
         public void Apply(LabSession session)
@@ -103,8 +129,13 @@ namespace Laboratory
                 pumpOutlet.position + Vector3.up * 0.31f, new Vector3(0.30f, 0.20f, 0.30f), metal);
             var source = Anchor("ПДЭ digital output", _referenceSensor.transform, _referenceSensor.transform.position + Vector3.up * 0.21f);
             var exit = Anchor("ПДЭ cable exit", _referenceSensor.transform, source.position + Vector3.up * 0.24f);
-            var input = Anchor("IKSU reference input", iksuInput.parent, iksuInput.position + Vector3.forward * 0.24f);
             var direction = (_originalSignalAnchors[1].position - _originalSignalAnchors[0].position).normalized;
+            // Привязываем интерфейс к существующему крайнему гнезду, а не к смещению в мировых координатах.
+            // Так штекер остаётся на корпусе при переносе ИКСУ в руку.
+            var interfaceSocket = iksuInput.parent.Find("Cylinder.042");
+            var inputPoint = interfaceSocket != null ? interfaceSocket.position + direction * 0.15f :
+                iksuInput.position - iksuInput.parent.forward * 0.85f;
+            var input = Anchor("IKSU reference input", iksuInput.parent, inputPoint);
             var inputExit = Anchor("IKSU reference cable exit", input, input.position + direction * 0.35f);
             var guide = Anchor("Reference cable free loop", transform, Vector3.Lerp(input.position, source.position, 0.5f) + Vector3.left * 0.5f);
             _referenceGuide = guide; _referenceInput = input; _referenceSource = source;

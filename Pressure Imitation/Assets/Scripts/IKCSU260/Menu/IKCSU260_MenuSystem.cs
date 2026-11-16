@@ -154,7 +154,7 @@ namespace IKCSU260.Menu
                 {
                     var workbench = Workbench;
                     if (workbench != null) workbench.Select(selected);
-                    else SelectLaboratory(selected);
+                    else SelectLaboratory(selected, false);
                 });
             }
             parent.AddChild(laboratoryNode);
@@ -447,7 +447,7 @@ namespace IKCSU260.Menu
         #endregion
 
         #region Calibration Logic
-        public void SelectLaboratory(global::Laboratory.LabKind kind)
+        public void SelectLaboratory(global::Laboratory.LabKind kind, bool configureAutomatically = true)
         {
             Laboratory = new global::Laboratory.LabSession(global::Laboratory.LabDefinition.Get(kind));
             var definition = Laboratory.Definition;
@@ -457,6 +457,15 @@ namespace IKCSU260.Menu
                 refSensorUnit = definition.ReferenceUnit, testSensorUnit = definition.Unit,
                 outputSignal = "4-20 мА", lowerLimit = definition.Lower, upperLimit = definition.Upper
             };
+            if (!configureAutomatically)
+            {
+                calibrationData.testSensorType = "";
+                calibrationData.refSensorUnit = "";
+                calibrationData.testSensorUnit = "";
+                calibrationData.outputSignal = "";
+                calibrationData.lowerLimit = 0f;
+                calibrationData.upperLimit = 1f;
+            }
             ExitResultsMode();
         }
 
@@ -473,11 +482,20 @@ namespace IKCSU260.Menu
         public void StartCalibrationProcess()
         {
             float span = calibrationData.upperLimit - calibrationData.lowerLimit;
-            if (span <= 0f || !global::Laboratory.LabDefinition.Finite(span)) return;
+            if (span <= 0f || !global::Laboratory.LabDefinition.Finite(span))
+            {
+                Laboratory?.RegisterRejectedAction();
+                LastCalibrationMessage = "Неверные пределы диапазона";
+                return;
+            }
             if (Laboratory != null)
             {
-                if (!LaboratorySettingsMatch()) { LastCalibrationMessage = "Настройки ИКСУ не соответствуют выбранной работе"; return; }
+                if (!LaboratorySettingsMatch()) { Laboratory.RegisterRejectedAction(); LastCalibrationMessage = "Настройки ИКСУ не соответствуют выбранной работе"; return; }
                 if (!Laboratory.Begin()) { LastCalibrationMessage = Laboratory.Message; return; }
+                Laboratory.ConfirmIksuConfiguration(calibrationData.testSensorType + " / эталон " + calibrationData.refSensorUnit +
+                    " / прибор " + calibrationData.testSensorUnit + " / " + calibrationData.lowerLimit.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                    "…" + calibrationData.upperLimit.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                    (Laboratory.Definition.Mechanical ? " / стрелка" : " / " + calibrationData.outputSignal));
             }
             calibrationData.ResetCalibration();
             int count = Laboratory != null ? Laboratory.Definition.PointCount : 7;
@@ -491,6 +509,12 @@ namespace IKCSU260.Menu
         public void SetCalibrationValue(float refVal, float testVal)
         {
             LastSampleAccepted = false;
+            if (Laboratory != null && !LaboratorySettingsMatch())
+            {
+                Laboratory.RegisterRejectedAction();
+                LastCalibrationMessage = "Настройки ИКСУ изменены. Запись отклонена";
+                return;
+            }
             if (!calibrationData.isCalibrationActive || calibrationData.currentCalibrationStep < 0 ||
                 calibrationData.currentCalibrationStep >= calibrationData.calibrationPoints.Count ||
                 !global::Laboratory.LabDefinition.Finite(refVal) || !global::Laboratory.LabDefinition.Finite(testVal)) return;

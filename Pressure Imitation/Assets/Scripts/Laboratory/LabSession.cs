@@ -40,6 +40,102 @@ namespace Laboratory
         private bool _hasPressure, _wrongDirection;
         public bool Complete => Phase == LabPhase.Complete;
         public bool IsBackward => Phase == LabPhase.Backward;
+        public LabFault Fault { get; private set; }
+        public LabMode Mode { get; private set; }
+        public int RejectedActions { get; private set; }
+        public string IksuConfiguration { get; private set; } = "Не подтверждена";
+        public string StudentName { get; private set; } = "";
+        public string StudentGroup { get; private set; } = "";
+        public string Instructor { get; private set; } = "";
+        public bool ZeroChecked { get; private set; }
+        public float ZeroReferenceMpa { get; private set; }
+        public float ZeroReading { get; private set; }
+        public bool ZeroWithinTolerance => ZeroChecked && Mathf.Abs(ZeroReading) <= Definition.Span * Definition.Accuracy / 100f;
+        public DateTime? ZeroCheckedUtc { get; private set; }
+        public DateTime? FinishedUtc { get; private set; }
+        public bool ShutdownCompleted { get; private set; }
+        public bool WorkCompleted => Complete && ShutdownCompleted;
+        public bool CanFinish => Complete || Phase == LabPhase.Cancelled;
+        public const float DepressurizedToleranceMpa = 0.0001f;
+
+        public void SetStudentInfo(string name, string group, string instructor)
+        {
+            if (ShutdownCompleted) return;
+            StudentName = CleanText(name); StudentGroup = CleanText(group); Instructor = CleanText(instructor);
+        }
+
+        private static string CleanText(string value)
+        {
+            value = (value ?? "").Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ').Trim();
+            return value.Length > 120 ? value.Substring(0, 120) : value;
+        }
+
+        private static bool Depressurized(float manifoldMpa, float sensorMpa)
+        {
+            return LabDefinition.Finite(manifoldMpa) && LabDefinition.Finite(sensorMpa) &&
+                Mathf.Abs(manifoldMpa) <= DepressurizedToleranceMpa && Mathf.Abs(sensorMpa) <= DepressurizedToleranceMpa;
+        }
+
+        public void ObserveShutdownPressure(float manifoldMpa, float sensorMpa)
+        {
+            if (ShutdownCompleted || !ZeroChecked || Depressurized(manifoldMpa, sensorMpa)) return;
+            ZeroChecked = false; ZeroCheckedUtc = null;
+            Message = "После проверки нуля давление изменилось. Повторите сброс и проверку нуля";
+        }
+
+        public bool CheckFinalZero(float manifoldMpa, float sensorMpa, float reading, bool powered)
+        {
+            if (!CanFinish || ShutdownCompleted) return Reject("Проверка нуля выполняется после измерений или прерывания цикла");
+            if (!ConnectionsReady || !powered) return Reject("Для проверки нуля подключите прибор и эталон, включите ИКСУ и откройте выбранный вентиль");
+            if (!Depressurized(manifoldMpa, sensorMpa)) return Reject("Сбросьте давление или разрежение и в коллекторе, и в ветви прибора");
+            if (!LabDefinition.Finite(reading)) return Reject("Некорректное показание при проверке нуля");
+            ZeroReferenceMpa = manifoldMpa; ZeroReading = reading;
+            ZeroChecked = true; ZeroCheckedUtc = DateTime.UtcNow;
+            Message = ZeroWithinTolerance ? "Ноль проверен. Закройте вентиль, отключите соединения и выключите ИКСУ" :
+                "Ноль прибора вне допуска — результат записан. Закройте вентиль, отключите соединения и выключите ИКСУ";
+            return true;
+        }
+
+        public bool FinishShutdown(float manifoldMpa, float sensorMpa, bool powered)
+        {
+            if (ShutdownCompleted) return true;
+            ObserveShutdownPressure(manifoldMpa, sensorMpa);
+            if (!CanFinish || !ZeroChecked) return Reject("Сначала завершите измерения и выполните проверку нуля");
+            if (!Depressurized(manifoldMpa, sensorMpa)) return Reject("Осталось давление в системе");
+            if (PneumaticConnected || ReferenceConnected || SignalConnected || ValveOpen || powered)
+                return Reject("Закройте выбранный вентиль, отключите шланг и кабели, выключите ИКСУ");
+            if (string.IsNullOrWhiteSpace(StudentName) || string.IsNullOrWhiteSpace(StudentGroup))
+                return Reject("Укажите ФИО студента и группу");
+            ShutdownCompleted = true; FinishedUtc = DateTime.UtcNow;
+            Message = Complete ? "Работа завершена. Протокол готов к печати" : "Оборудование отключено. Протокол незавершённой работы сохранён";
+            return true;
+        }
+
+        public bool SetMode(LabMode mode)
+        {
+            if (!Enum.IsDefined(typeof(LabMode), mode)) throw new ArgumentOutOfRangeException(nameof(mode));
+            if (Phase != LabPhase.Preparation) return Reject("Режим выбирается до опробования. Начните новый цикл");
+            Mode = mode;
+            return true;
+        }
+
+        public void RegisterRejectedAction()
+        {
+            if (Mode == LabMode.Assessment && !ShutdownCompleted) RejectedActions++;
+        }
+
+        public void ConfirmIksuConfiguration(string description)
+        {
+            IksuConfiguration = description;
+        }
+
+        public bool SetFault(LabFault fault)
+        {
+            if (!Enum.IsDefined(typeof(LabFault), fault)) throw new ArgumentOutOfRangeException(nameof(fault));
+            if (Phase != LabPhase.Preparation) return Reject("Неисправность выбирается до опробования. Начните новый цикл");
+            Fault = fault;
+            return true;
+        }
         public bool ConnectionsReady => PneumaticConnected && ReferenceConnected && ValveOpen &&
             (Definition.Mechanical || SignalConnected && CorrectPolarity);
         public float Target => Phase == LabPhase.Hold ? Definition.HoldPressure :
@@ -53,7 +149,7 @@ namespace Laboratory
             get { float max = 0; foreach (var row in _rows) max = Mathf.Max(max, row.Variation(Definition.Span)); return max; }
         }
         public string Verdict => !Complete ? "НЕ ЗАВЕРШЕНО" :
-            Mathf.Max(MaximumGamma, MaximumVariation) <= Definition.Accuracy ? "ГОДЕН" : "НЕ ГОДЕН";
+            Mathf.Max(MaximumGamma, MaximumVariation) <= Definition.Accuracy && (!ZeroChecked || ZeroWithinTolerance) ? "ГОДЕН" : "НЕ ГОДЕН";
 
         public LabSession(LabDefinition definition)
         {
@@ -94,6 +190,7 @@ namespace Laboratory
 
         public void Observe(float pressure, float seconds)
         {
+            if (ShutdownCompleted) return;
             if (!LabDefinition.Finite(pressure) || !LabDefinition.Finite(seconds) || seconds < 0) return;
             Elapsed += seconds * TimeScale;
             if (ConnectionsReady)
@@ -194,7 +291,7 @@ namespace Laboratory
             Index = 0; HoldElapsed = 0; _wrongDirection = false;
         }
 
-        private bool Reject(string message) { Message = message; return false; }
+        private bool Reject(string message) { RegisterRejectedAction(); Message = message; return false; }
 
         public string ExportCsv()
         {
@@ -202,7 +299,27 @@ namespace Laboratory
             string F(float value) => value.ToString("0.######", c);
             var sb = new StringBuilder();
             sb.AppendLine("Лабораторная;" + Definition.Number);
+            sb.AppendLine("Режим;" + LabGuidance.ModeTitle(Mode));
+            sb.AppendLine("Выполнение процедуры;" + (WorkCompleted ? "ВЫПОЛНЕНО" : "НЕ ЗАВЕРШЕНО"));
+            string Csv(string value) => "\"" + ((value.Length > 0 && "=+-@".IndexOf(value[0]) >= 0) ? "'" : "") + value.Replace("\"", "\"\"") + "\"";
+            sb.AppendLine("Студент;" + Csv(StudentName)); sb.AppendLine("Группа;" + Csv(StudentGroup));
+            sb.AppendLine("Преподаватель;" + Csv(Instructor));
+            sb.AppendLine("Измерения завершены;" + (Complete ? "ДА" : "НЕТ"));
+            sb.AppendLine("Оборудование отключено;" + (ShutdownCompleted ? "ДА" : "НЕТ"));
+            sb.AppendLine("Ноль проверен;" + (ZeroChecked ? "ДА" : "НЕТ"));
+            sb.AppendLine("Эталон при проверке нуля МПа;" + (ZeroChecked ? F(ZeroReferenceMpa) : ""));
+            sb.AppendLine("Прибор при проверке нуля " + Definition.Unit + ";" + (ZeroChecked ? F(ZeroReading) : ""));
+            sb.AppendLine("Ноль в допуске;" + (ZeroChecked ? (ZeroWithinTolerance ? "ДА" : "НЕТ") : "НЕ ПРОВЕРЕН"));
+            sb.AppendLine("Проверка нуля UTC;" + (ZeroCheckedUtc.HasValue ? ZeroCheckedUtc.Value.ToString("O", c) : ""));
+            sb.AppendLine("Окончание UTC;" + (FinishedUtc.HasValue ? FinishedUtc.Value.ToString("O", c) : ""));
+            sb.AppendLine("Отклонённых действий;" + RejectedActions);
+            sb.AppendLine("Настройка ИКСУ при запуске;" + IksuConfiguration);
             sb.AppendLine("Прибор;" + Definition.Instrument);
+            sb.AppendLine("Учебное состояние;" + LabFaultModel.Title(Fault));
+            sb.AppendLine("Модель неисправности;" + LabFaultModel.Description(Fault));
+            sb.AppendLine("Добавленное смещение нуля " + Definition.Unit + ";" + F(Fault == LabFault.ZeroShift ? Definition.Span * 2 * Definition.Accuracy / 100 : 0));
+            sb.AppendLine("Ошибка чувствительности %;" + F(Fault == LabFault.SpanError ? 2 * Definition.Accuracy : 0));
+            sb.AppendLine("Заданная вариация % диапазона;" + F(Fault == LabFault.HighVariation ? 1.3f * Definition.Accuracy : 0));
             sb.AppendLine("Источник;Маршалов 2023, с. " + Definition.SourcePages);
             sb.AppendLine("Начало UTC;" + StartedUtc.ToString("O", c));
             sb.AppendLine("Единица;" + Definition.Unit);

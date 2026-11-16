@@ -74,6 +74,8 @@ public class ValveController : MonoBehaviour, IInteractable
 
         if (outline == null)
             outline = gameObject.AddComponent<Outline>();
+        // Подсветка видимых поверхностей: корпус ИКСУ и другие предметы перекрывают контур.
+        outline.OutlineMode = Outline.Mode.OutlineVisible;
 
         if (valveHandle != null && !_visualOriginSet)
             _initialHandleRotation = valveHandle.localRotation * Quaternion.Inverse(Quaternion.Euler(currentRotationAngle, 0f, 0f));
@@ -185,6 +187,7 @@ public class ValveController : MonoBehaviour, IInteractable
     private void UpdateVisualFeedback()
     {
         if (outline == null) return;
+        outline.OutlineMode = Outline.Mode.OutlineVisible;
 
         if (isHovered || isInteracting || isSelected)
         {

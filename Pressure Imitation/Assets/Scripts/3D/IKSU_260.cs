@@ -30,6 +30,7 @@ public class IKSU_260 : MonoBehaviour, IInteractable
     private Vector3 _originalScale;
     private Vector3 _visualCenterLocal;
     private Collider[] _allColliders;
+    private bool[] _colliderStates;
     private Bounds _visualBounds;
     private Camera _holdCamera;
     // Смещение центра в долях полуширины и полувысоты кадра.
@@ -174,8 +175,16 @@ public class IKSU_260 : MonoBehaviour, IInteractable
         if (EventSystem.current != null)
             EventSystem.current.SetSelectedGameObject(null);
 
-        foreach (Collider c in _allColliders)
-            c.enabled = false;
+        // Разъёмы добавляются при загрузке; сохраняем только актуальные коллайдеры и их состояния.
+        _allColliders = GetComponentsInChildren<Collider>(true);
+        _colliderStates = new bool[_allColliders.Length];
+        for (int i = 0; i < _allColliders.Length; i++)
+        {
+            var collider = _allColliders[i];
+            if (collider == null) continue;
+            _colliderStates[i] = collider.enabled;
+            if (!collider.TryGetComponent<Laboratory.LabConnectionPort>(out _)) collider.enabled = false;
+        }
 
         if (interactionSystem != null)
             interactionSystem.StartCurrentAction(this);
@@ -198,8 +207,10 @@ public class IKSU_260 : MonoBehaviour, IInteractable
         if (iksuUI != null)
             iksuUI.SetActive(false);
 
-        foreach (Collider c in _allColliders)
-            c.enabled = true;
+        for (int i = 0; i < _allColliders.Length; i++)
+        {
+            if (_allColliders[i] != null) _allColliders[i].enabled = _colliderStates[i];
+        }
 
         transform.position = _originalPosition;
         transform.rotation = _originalRotation;

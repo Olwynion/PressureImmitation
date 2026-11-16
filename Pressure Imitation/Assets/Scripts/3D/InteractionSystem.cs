@@ -105,6 +105,8 @@ public class InteractionSystem : MonoBehaviour
     
     public void StartCurrentAction(IInteractable interactable)
     {
+        // Мгновенное действие с разъёмом не должно блокировать движение и следующие действия.
+        if (interactable == null || !interactable.IsActive) return;
         if (!_activeStack.Contains(interactable))
         {
             _activeStack.Add(interactable);

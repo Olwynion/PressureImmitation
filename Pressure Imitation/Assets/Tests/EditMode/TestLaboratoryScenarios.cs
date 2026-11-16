@@ -6,6 +6,65 @@ using UnityEngine;
 
 public class TestLaboratoryScenarios
 {
+    [Test]
+    public void Ports_AcceptOnlyMatchingPressureDigitalAndCurrentPairs()
+    {
+        foreach (LabPortKind first in Enum.GetValues(typeof(LabPortKind)))
+        foreach (LabPortKind second in Enum.GetValues(typeof(LabPortKind)))
+        {
+            bool expected = (first == LabPortKind.Pump && second == LabPortKind.Collector) ||
+                (first == LabPortKind.Collector && second == LabPortKind.Pump) ||
+                (first == LabPortKind.Reference && second == LabPortKind.Interface) ||
+                (first == LabPortKind.Interface && second == LabPortKind.Reference) ||
+                (first == LabPortKind.Sensor && second == LabPortKind.Current) ||
+                (first == LabPortKind.Current && second == LabPortKind.Sensor);
+            Assert.AreEqual(expected, LabConnectionPorts.Compatible(first, second), first + " → " + second);
+        }
+    }
+
+    [Test]
+    public void InstantPortAction_DoesNotRemainInInteractionStack()
+    {
+        var root = new GameObject();
+        try
+        {
+            var interaction = root.AddComponent<InteractionSystem>();
+            var port = root.AddComponent<LabConnectionPort>();
+            interaction.StartCurrentAction(port);
+            Assert.IsFalse(interaction.IsActionActive());
+            Assert.IsFalse(interaction.IsMovementBlocked());
+        }
+        finally { UnityEngine.Object.DestroyImmediate(root); }
+    }
+
+    [Test]
+    public void HoldingIksu_RefreshesCollidersAndKeepsPortsAccessible()
+    {
+        var root = new GameObject();
+        var previousLock = Cursor.lockState; bool previousVisible = Cursor.visible;
+        try
+        {
+            var instrument = root.AddComponent<IKSU_260>();
+            var body = root.AddComponent<BoxCollider>();
+            var removed = root.AddComponent<CapsuleCollider>();
+            typeof(IKSU_260).GetField("_allColliders", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .SetValue(instrument, new Collider[] { body, removed });
+            UnityEngine.Object.DestroyImmediate(removed);
+            var portObject = new GameObject("Late-created port"); portObject.transform.SetParent(root.transform);
+            portObject.AddComponent<LabConnectionPort>(); var portCollider = portObject.AddComponent<SphereCollider>();
+            var disabled = root.AddComponent<SphereCollider>(); disabled.enabled = false;
+            Assert.DoesNotThrow(() => instrument.Interact(null));
+            Assert.IsTrue(instrument.IsActive); Assert.IsFalse(body.enabled); Assert.IsTrue(portCollider.enabled);
+            Assert.DoesNotThrow(() => instrument.StopInteraction());
+            Assert.IsTrue(body.enabled); Assert.IsFalse(disabled.enabled); Assert.IsTrue(portCollider.enabled);
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(root);
+            Cursor.lockState = previousLock; Cursor.visible = previousVisible;
+        }
+    }
+
     private LabSession Ready(LabKind kind)
     {
         var s = new LabSession(LabDefinition.Get(kind));

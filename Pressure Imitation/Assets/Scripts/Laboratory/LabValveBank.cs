@@ -33,6 +33,7 @@ namespace Laboratory
                             collider.size = filter.sharedMesh.bounds.size;
                         }
                         valve.ConfigureLaboratoryBranch(child);
+                        ConfigureBranchPicking(child);
                         branches[i] = valve;
                         break;
                     }
@@ -47,6 +48,18 @@ namespace Laboratory
         {
             _branches = branches;
             _pressures = new float[Count];
+        }
+
+        public static void ConfigureBranchPicking(Transform handle)
+        {
+            int layer = LayerMask.NameToLayer("Interact");
+            if (layer >= 0) handle.gameObject.layer = layer;
+            foreach (var collider in handle.GetComponents<Collider>())
+            {
+                collider.enabled = true;
+                // Луч взаимодействия не учитывает триггеры: рукоятка должна иметь обычный коллайдер.
+                collider.isTrigger = false;
+            }
         }
 
         public void SelectBranch(int index)

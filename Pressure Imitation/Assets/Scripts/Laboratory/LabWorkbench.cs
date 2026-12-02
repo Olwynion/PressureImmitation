@@ -126,6 +126,7 @@ namespace Laboratory
             _sensorBackward = false;
             HasManualReading = false;
             if (_manual != null) _manual.SetTextWithoutNotify("");
+            ClearQuickReading();
             _pressure.ConfigureLaboratory(kind == LabKind.Vacuum77);
             Valves.ResetPressure();
             Valves.SelectBranch(LabValveBank.BranchFor(kind));
@@ -149,7 +150,8 @@ namespace Laboratory
             TickPersistence();
             TickGuidedUi();
             _main.TickDevice();
-            if (LabTestControls.Enabled && Time.timeScale > 0f && (_manual == null || !_manual.isFocused) &&
+            TickManometerUi();
+            if (LabTestControls.Enabled && Time.timeScale > 0f && (_manual == null || !_manual.isFocused) && !ReadingEntryActive &&
                 (_completion == null || !_completion.IsEditing) &&
                 (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) &&
                 (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)))
@@ -157,7 +159,7 @@ namespace Laboratory
                 if (Input.GetKeyDown(KeyCode.P)) SetTestPressure();
                 if (Input.GetKeyDown(KeyCode.H)) SkipTestHold();
             }
-            if (Time.timeScale > 0f && Input.GetKeyDown(KeyCode.J) && (_manual == null || !_manual.isFocused) && (_completion == null || !_completion.IsEditing)) SetJournalOpen(!IsJournalOpen);
+            if (Time.timeScale > 0f && Input.GetKeyDown(KeyCode.J) && (_manual == null || !_manual.isFocused) && !ReadingEntryActive && (_completion == null || !_completion.IsEditing)) SetJournalOpen(!IsJournalOpen);
             if (IsJournalOpen && Input.GetKeyDown(KeyCode.Escape)) SetJournalOpen(false);
             if (Time.timeScale > 0f)
             {
@@ -215,7 +217,7 @@ namespace Laboratory
         public bool TryManualReading(out float reading)
         {
             reading = ManualReading;
-            if (!HasManualReading) { Session.RegisterRejectedAction(); _notice = "Для 7.5 считайте стрелку и введите показание в журнале [J]"; return false; }
+            if (!HasManualReading) { Session.RegisterRejectedAction(); _notice = "Считайте манометр и введите отсчёт на панели справа [F4]"; FocusManometerReading(); return false; }
             return true;
         }
 
@@ -226,6 +228,7 @@ namespace Laboratory
             _sensorBackward = false;
             HasManualReading = false;
             if (_manual != null) _manual.SetTextWithoutNotify("");
+            ClearQuickReading();
             _notice = LabFaultModel.Description(fault);
             RefreshUi();
             return true;
@@ -283,6 +286,7 @@ namespace Laboratory
         {
             HasManualReading = false;
             if (_manual != null) _manual.SetTextWithoutNotify("");
+            ClearQuickReading();
             _notice = "";
             if (Session.Complete)
             {
@@ -385,6 +389,8 @@ namespace Laboratory
             _pneumatic = _reference = _signal = _valve = false;
             _sensorBackward = false;
             ApplyConnections(); HasManualReading = false;
+            if (_manual != null) _manual.SetTextWithoutNotify("");
+            ClearQuickReading();
             _notice = "Новый цикл. Подготовьте схему";
         }
 
@@ -464,6 +470,7 @@ namespace Laboratory
 
         public void SetJournalOpen(bool open)
         {
+            if (open) EndManometerEntry();
             if (IsJournalOpen == open) return;
             _sheet.SetActive(open);
             if (open)
@@ -491,6 +498,7 @@ namespace Laboratory
 
         private void OnDestroy()
         {
+            EndManometerEntry();
             foreach (var behaviour in _suspended) if (behaviour != null) behaviour.enabled = true;
             if (_canvas != null) Destroy(_canvas.gameObject);
         }
@@ -535,8 +543,9 @@ namespace Laboratory
             var guideRect = (RectTransform)_learningCard.transform;
             guideRect.anchorMin = guideRect.anchorMax = guideRect.pivot = Vector2.one;
             guideRect.anchoredPosition = new Vector2(-canvasSize.x * 0.015f, -Mathf.Max(canvasSize.y * 0.15f, ((RectTransform)_statusPanel.transform).sizeDelta.y + 40f));
-            guideRect.sizeDelta = new Vector2(guideWidth, Mathf.Max(140f, _learningText.GetPreferredValues(_learningText.text, guideWidth - 30f, 1000f).y + (Session.CanFinish ? 105f : 35f)));
+            guideRect.sizeDelta = new Vector2(guideWidth, Mathf.Max(140f, (_learningText.GetPreferredValues(_learningText.text, guideWidth * .92f - _learningText.margin.x - _learningText.margin.z - 5f, 1000f).y + 30f) / (Session.CanFinish ? .75f : .92f)));
             if (_completion != null) _completion.Refresh();
+            RefreshManometerUi();
             if (!IsJournalOpen) return;
             RefreshLayout();
             float p = LabDefinition.Convert(_pressure.GetPressureInMPa(), "МПа", d.Unit);
@@ -567,7 +576,7 @@ namespace Laboratory
             }
             sb.AppendLine("<b>" + phase + "</b>\nДавление системы: " + p.ToString("0.###", CultureInfo.InvariantCulture) + " " + d.Unit);
             if (Session.Phase == LabPhase.Hold) sb.AppendLine("Непрерывная выдержка: " + Session.HoldElapsed.ToString("0") + "/300 с. Учебное время ×" + Session.TimeScale + ".");
-            sb.AppendLine("\n<b>Протокол · " + (IsAssessment && !Session.ShutdownCompleted ? "Сформулируйте заключение" : Session.Verdict) + "</b>\n↑ прямой, ↓ обратный: эталон / прибор");
+            sb.AppendLine("\n<b>Протокол · " + (IsAssessment && !Session.FinalConclusionReady ? "Предварительное заключение; сформулируйте свой вывод" : Session.Verdict) + "</b>\n↑ прямой, ↓ обратный: эталон / прибор");
             foreach (var row in Session.Rows)
             {
                 string forward = row.ForwardDone ? row.ReferenceForward.ToString("0.###") + " / " + row.ReadingForward.ToString("0.###") : "—";
@@ -577,6 +586,7 @@ namespace Laboratory
             }
             sb.AppendLine("\nγmax=" + Session.MaximumGamma.ToString("0.###") + " %; βприв max=" + Session.MaximumVariation.ToString("0.###") + " %.\nОшибка = эталон − показание. Источник: Маршалов, 2023, с. " + d.SourcePages + ".");
             _description.text = sb.ToString();
+            _description.text += "\n\n<b>Обоснование заключения</b>\n" + Session.VerdictExplanation;
             _feedback.text = Session.Message + (string.IsNullOrEmpty(_notice) ? "" : "\n" + _notice);
             string[] labels = {
                 "Шланг: " + Yes(_pneumatic), "Эталон: " + Yes(_reference),
@@ -651,6 +661,7 @@ namespace Laboratory
             _learningText = Text(_learningCard.transform, "Next action", 22, new Vector2(0.025f, 0.03f), new Vector2(0.975f, 0.97f));
             _learningText.fontSize = 20;
             BuildCompletionAction();
+            BuildManometerUi(root.transform);
             _sheet = new GameObject("Journal sheet", typeof(RectTransform), typeof(Image));
             _sheet.transform.SetParent(root.transform, false);
             _panel = _sheet.GetComponent<RectTransform>(); Anchor(_panel, new Vector2(0.025f, 0.025f), new Vector2(0.975f, 0.975f));
@@ -732,8 +743,7 @@ namespace Laboratory
             _manual.textComponent = inputText; _manual.placeholder = placeholder; _manual.characterLimit = 12;
             _manual.onValueChanged.AddListener(value =>
             {
-                HasManualReading = float.TryParse(value.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out float result) && LabDefinition.Finite(result);
-                ManualReading = result;
+                SetManualReadingText(value);
             });
             _feedback = Text(_sheet.transform, "Feedback", 19, new Vector2(0.625f, 0.035f), new Vector2(0.97f, 0.21f));
             _feedback.overflowMode = TextOverflowModes.Masking;

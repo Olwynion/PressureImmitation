@@ -16,11 +16,15 @@ namespace Laboratory
         public string Status { get; private set; } = "Наведитесь на разъём и нажмите клавишу взаимодействия";
         public LabConnectionPort Pending => _pending;
         public IReadOnlyList<LabConnectionPort> Ports => _ports;
+        public bool IsSuggested(LabConnectionPort port) => _workbench != null && !_workbench.IsAssessment &&
+            _pending != null && port != _pending && port.gameObject.activeInHierarchy &&
+            Compatible(_pending.Kind, port.Kind) && !IsConnected(port.Kind);
 
         public void ResetSelection()
         {
             _pending = null;
             Status = "Наведитесь на разъём и нажмите клавишу взаимодействия";
+            foreach (var port in _ports) if (port != null) port.RefreshColor();
         }
 
         public void Initialize(LabWorkbench workbench, ThreeD.FlexibleConnection hose,

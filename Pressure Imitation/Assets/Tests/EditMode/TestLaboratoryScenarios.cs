@@ -159,7 +159,7 @@ public class TestLaboratoryScenarios
         Assert.AreEqual(LabPhase.Hold, s.Phase);
         s.Observe(s.Definition.HoldPressure, 1);
         Backward(s);
-        Assert.AreEqual("ГОДЕН", s.Verdict);
+        Assert.IsFalse(s.FinalConclusionReady); StringAssert.StartsWith("ПРЕДВАРИТЕЛЬНО", s.Verdict); Assert.IsTrue(s.MeasuredCharacteristicsWithinTolerance);
     }
 
     [Test]
@@ -199,7 +199,7 @@ public class TestLaboratoryScenarios
         Backward(s, -s.Definition.Span * 0.006f);
         Assert.Less(s.MaximumGamma, s.Definition.Accuracy);
         Assert.Greater(s.MaximumVariation, s.Definition.Accuracy);
-        Assert.AreEqual("НЕ ГОДЕН", s.Verdict);
+        Assert.IsFalse(s.FinalConclusionReady); StringAssert.StartsWith("ПРЕДВАРИТЕЛЬНО", s.Verdict); Assert.IsFalse(s.MeasuredCharacteristicsWithinTolerance);
     }
 
     [Test]

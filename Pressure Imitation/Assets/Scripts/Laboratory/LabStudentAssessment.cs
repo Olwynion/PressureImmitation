@@ -19,17 +19,22 @@ namespace Laboratory
 
         public static string Summary(LabSession s)
         {
-            string Check(bool ok) => ok ? "[+] " : "[ ] ";
             var text = new StringBuilder();
-            text.AppendLine("Действия студента: " + Score(s) + "/100" + (!s.ShutdownCompleted ? " · предварительно" : ""));
-            text.AppendLine(Check(s.AssemblyVerified) + "Схема проверена опробованием · 15 баллов");
-            text.AppendLine(Check(s.ConfigurationVerified) + "Настройка ИКСУ подтверждена · 15 баллов");
-            text.AppendLine("Прямой / обратный ход · до 15 + 15 баллов");
-            text.AppendLine(Check(s.HoldElapsed >= s.Definition.HoldSeconds) + "Выдержка · 10 баллов");
-            text.AppendLine(Check(s.ShutdownCompleted) + "Безопасное завершение · 15 баллов");
-            text.AppendLine(Check(s.Complete && s.StudentConclusion == s.Verdict) + "Заключение по датчику · 10 баллов");
-            text.AppendLine("Данные студента · 5 баллов; отклонённое действие −2, максимум −20.");
-            text.Append("Оценка действий не зависит от того, исправен ли выданный датчик.");
+            int forward = 0, backward = 0;
+            foreach (var row in s.Rows) { if (row.ForwardDone) forward++; if (row.BackwardDone) backward++; }
+            text.AppendLine("Учебная оценка процедуры: " + Score(s) + "/100 баллов" + (!s.ShutdownCompleted ? " · предварительно" : ""));
+            text.AppendLine("Готовность ЛР: " + (s.WorkCompleted ? "завершена" : "не завершена") + ".\n");
+            text.AppendLine("Баллы учитывают выполненные этапы и соблюдение условий. Это не процент готовности и не оценка точности прибора.\n");
+            text.AppendLine("Сборка схемы: " + (s.AssemblyVerified ? 15 : 0) + "/15");
+            text.AppendLine("Настройка ИКСУ: " + (s.ConfigurationVerified ? 15 : 0) + "/15");
+            text.AppendLine("Прямой ход: " + (15 * forward / s.Rows.Count) + "/15 · записано " + forward + "/" + s.Rows.Count + " точек");
+            text.AppendLine("Обратный ход: " + (15 * backward / s.Rows.Count) + "/15 · записано " + backward + "/" + s.Rows.Count + " точек");
+            text.AppendLine("Выдержка: " + (s.HoldElapsed >= s.Definition.HoldSeconds ? 10 : 0) + "/10");
+            text.AppendLine("Безопасное завершение: " + (s.ShutdownCompleted ? 15 : 0) + "/15");
+            text.AppendLine("Вывод соответствует данным протокола: " + (s.FinalConclusionReady && s.StudentConclusion == s.Verdict ? 10 : 0) + "/10");
+            text.AppendLine("ФИО и группа: " + (!string.IsNullOrWhiteSpace(s.StudentName) && !string.IsNullOrWhiteSpace(s.StudentGroup) ? 5 : 0) + "/5\n");
+            text.AppendLine(s.Mode == LabMode.Assessment ? "Штраф за отклонённые действия: −" + Math.Min(20, s.RejectedActions * 2) + " (по 2 балла, максимум 20)." : "В обучении ошибки не штрафуются; в проверке отклонённые действия снижают оценку.");
+            text.Append("Неисправный прибор можно правильно поверить и получить полную оценку.");
             return text.ToString();
         }
     }

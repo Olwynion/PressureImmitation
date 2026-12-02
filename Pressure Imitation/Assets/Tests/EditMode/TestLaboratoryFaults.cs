@@ -72,7 +72,9 @@ public class TestLaboratoryFaults
                 Assert.IsTrue(session.Record(target, LabFaultModel.Reading(d, fault, target, true)), session.Message);
             }
             Assert.IsTrue(session.Complete);
-            Assert.AreEqual(fault == LabFault.Healthy ? "ГОДЕН" : "НЕ ГОДЕН", session.Verdict, kind + " " + fault);
+            Assert.IsFalse(session.FinalConclusionReady);
+            StringAssert.StartsWith("ПРЕДВАРИТЕЛЬНО", session.Verdict);
+            Assert.AreEqual(fault == LabFault.Healthy, session.MeasuredCharacteristicsWithinTolerance, kind + " " + fault);
             string completed = session.ExportCsv();
             Assert.IsFalse(session.SetFault(fault == LabFault.Healthy ? LabFault.ZeroShift : LabFault.Healthy));
             Assert.AreEqual(completed.Split(new[] { "Журнал действий" }, StringSplitOptions.None)[0],

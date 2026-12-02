@@ -649,8 +649,9 @@ namespace IKCSU260.Menu
             sbFinal.AppendLine($"Макс.вар: {maxVariation:F2}%");
             sbFinal.AppendLine($"Допуск: {accuracy:0.##}%");
             sbFinal.AppendLine("-----------------------");
-            sbFinal.AppendLine(Laboratory != null && Laboratory.Mode == global::Laboratory.LabMode.Assessment && !Laboratory.ShutdownCompleted ?
-                "Заключение: студент" : !complete ? "НЕ ЗАВЕРШЕНО" : Mathf.Max(maxGamma, maxVariation) <= accuracy ? "РЕЗУЛЬТАТ: ГОДЕН" : "РЕЗУЛЬТАТ: НЕ ГОДЕН");
+            sbFinal.AppendLine(Laboratory != null ?
+                (Laboratory.FinalConclusionReady ? Laboratory.Verdict : "ПРЕДВАРИТЕЛЬНО") : "ПРЕДВАРИТЕЛЬНО");
+            if (Laboratory != null && !Laboratory.FinalConclusionReady) sbFinal.AppendLine("Нужны ноль и завершение");
             resultPages.Add(sbFinal.ToString());
         }
         #endregion

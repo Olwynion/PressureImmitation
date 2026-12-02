@@ -96,7 +96,7 @@ namespace Laboratory.Tests
                 for (int i = 0; i < d.PointCount; i++) { s.Observe(s.Target, 1); Assert.IsTrue(s.Record(s.Target, LabFaultModel.Reading(d, fault, s.Target, false))); }
                 s.Observe(d.HoldPressure, 300);
                 for (int i = 0; i < d.PointCount; i++) { s.Observe(s.Target, 1); Assert.IsTrue(s.Record(s.Target, LabFaultModel.Reading(d, fault, s.Target, true))); }
-                s.SetStudentInfo("Студент", "Группа", ""); s.SetStudentConclusion(s.Verdict);
+                s.SetStudentInfo("Студент", "Группа", ""); s.SetStudentConclusion(s.MeasuredCharacteristicsWithinTolerance ? "ГОДЕН" : "НЕ ГОДЕН");
                 Assert.IsTrue(s.CheckFinalZero(0, 0, LabFaultModel.Reading(d, fault, 0, true), true));
                 s.SetConnections(false, false, false, true, false); Assert.IsTrue(s.FinishShutdown(0, 0, false));
                 Assert.AreEqual(100, LabStudentAssessment.Score(s), kind + " " + fault);

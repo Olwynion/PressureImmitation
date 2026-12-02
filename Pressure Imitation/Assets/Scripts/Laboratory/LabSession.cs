@@ -165,8 +165,47 @@ namespace Laboratory
         {
             get { float max = 0; foreach (var row in _rows) max = Mathf.Max(max, row.Variation(Definition.Span)); return max; }
         }
-        public string Verdict => !Complete ? "НЕ ЗАВЕРШЕНО" :
-            Mathf.Max(MaximumGamma, MaximumVariation) <= Definition.Accuracy && (!ZeroChecked || ZeroWithinTolerance) ? "ГОДЕН" : "НЕ ГОДЕН";
+        public bool MeasuredCharacteristicsWithinTolerance =>
+            Mathf.Max(MaximumGamma, MaximumVariation) <= Definition.Accuracy && (!ZeroChecked || ZeroWithinTolerance);
+
+        public bool FinalConclusionReady
+        {
+            get
+            {
+                if (!Complete || !ShutdownCompleted || !ZeroChecked || HoldElapsed < Definition.HoldSeconds) return false;
+                foreach (var row in _rows) if (!row.ForwardDone || !row.BackwardDone) return false;
+                return true;
+            }
+        }
+
+        public string Verdict => !Complete ? "НЕ ЗАВЕРШЕНО" : !FinalConclusionReady ?
+            (MeasuredCharacteristicsWithinTolerance ? "ПРЕДВАРИТЕЛЬНО: характеристики в допуске" : "ПРЕДВАРИТЕЛЬНО: обнаружены отклонения") :
+            MeasuredCharacteristicsWithinTolerance ? "ГОДЕН" : "НЕ ГОДЕН";
+
+        public string VerdictExplanation
+        {
+            get
+            {
+                string F(float value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+                var text = new StringBuilder();
+                if (!FinalConclusionReady)
+                    text.AppendLine("Окончательное заключение пока не сформировано.");
+                text.AppendLine(Complete ? "Полный прямой и обратный ход выполнены." : "Полный прямой и обратный ход ещё не завершены.");
+                text.AppendLine("Непрерывная выдержка: " + F(HoldElapsed) + "/" + F(Definition.HoldSeconds) + " с.");
+                if (Mode != LabMode.Assessment || FinalConclusionReady)
+                {
+                    string Check(float value) => value <= Definition.Accuracy ? "в допуске" : "ПРЕВЫШЕНИЕ допуска";
+                    text.AppendLine("γmax = " + F(MaximumGamma) + " %; допуск " + F(Definition.Accuracy) + " % — " + Check(MaximumGamma) + (Complete ? "." : " (по записанным точкам)."));
+                    if (Complete) text.AppendLine("βприв max = " + F(MaximumVariation) + " %; учебный допуск " + F(Definition.Accuracy) + " % — " + Check(MaximumVariation) + ".");
+                    if (ZeroChecked)
+                        text.AppendLine("Ноль: |" + F(ZeroReading) + "| " + Definition.Unit + "; допуск " + F(Definition.Span * Definition.Accuracy / 100f) + " " + Definition.Unit + " — " + (ZeroWithinTolerance ? "в допуске." : "вне допуска (ПРЕВЫШЕНИЕ)."));
+                }
+                if (!ZeroChecked) text.AppendLine("Проверка нуля не выполнена или утратила актуальность после изменения давления.");
+                text.AppendLine(ShutdownCompleted ? "Сброс давления и безопасное отключение подтверждены." : "Сброс давления, отключение и завершение работы ещё не подтверждены.");
+                text.Append("Заключение относится к учебным критериям тренажёра. βприв — учебная оценка; нормативная вариация требует одинаковых нагрузок двух ходов.");
+                return text.ToString();
+            }
+        }
         public bool DifferentReferencePressures
         {
             get { foreach (var row in _rows) if (row.ForwardDone && row.BackwardDone && !row.MatchingReferences(Definition.Span)) return true; return false; }
@@ -296,7 +335,7 @@ namespace Laboratory
                 row.ReferenceBackward = reference; row.ReadingBackward = reading; row.BackwardDone = true; row.BackwardSeconds = Elapsed;
                 if (--Index < 0)
                 {
-                    Index = 0; Phase = LabPhase.Complete; Message = "Поверка завершена: " + Verdict;
+                    Index = 0; Phase = LabPhase.Complete; Message = "Измерения завершены. " + Verdict + ". Выполните проверку нуля и безопасное отключение";
                 }
                 else Message = "Точка записана. Следующая точка обратного хода";
             }
@@ -399,6 +438,8 @@ namespace Laboratory
             sb.AppendLine("Выдержка с;" + F(HoldElapsed));
             sb.AppendLine("Знак ошибки;Эталон минус показание");
             sb.AppendLine("Этап;" + Phase); sb.AppendLine("Заключение;" + (Mode == LabMode.Assessment && !ShutdownCompleted ? "Сформулируйте заключение" : Verdict));
+            sb.AppendLine("Статус заключения;" + (FinalConclusionReady ? "ИТОГОВОЕ УЧЕБНОЕ" : "ПРЕДВАРИТЕЛЬНОЕ"));
+            sb.AppendLine("Обоснование заключения;" + Csv(VerdictExplanation.Replace('\r', ' ').Replace('\n', ' ')));
             sb.AppendLine("Точка;Эталон прямой;Прибор прямой;Ошибка прямая;Эталон обратный;Прибор обратный;Ошибка обратная;Вариация %;Погрешность %;Время прямое с;Время обратное с");
             foreach (var row in _rows)
             {

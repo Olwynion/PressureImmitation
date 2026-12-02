@@ -24,7 +24,7 @@ namespace Laboratory
                     if (!d.Mechanical && !s.CorrectPolarity) return "Исправьте полярность токовой цепи перед проверкой нуля: минус слева, плюс справа.";
                     if (!s.ValveOpen) return "Откройте вентиль выбранного датчика для проверки нуля.";
                     if (!powered) return "Включите ИКСУ кнопкой ON/OFF для проверки нуля.";
-                    return d.Mechanical ? "Считайте показание стрелки при нуле. Нажмите [F6], введите показание и подтвердите проверку нуля." :
+                    return d.Mechanical ? "Считайте показание манометра при нуле. F4 — ввод на панели справа; Enter — проверить ноль." :
                         "Давление сброшено. Нажмите [F6] — «Проверить ноль».";
                 }
                 if (s.ValveOpen) return "Ноль сохранён. Полностью закройте вентиль выбранного датчика.";
@@ -57,8 +57,8 @@ namespace Laboratory
             if (!s.TargetReached && UnityEngine.Mathf.Abs(pressure - s.Target) > d.TargetTolerance)
                 return (s.IsBackward ? "Обратный" : "Прямой") + " ход: установите по эталону " + s.Target + " " + d.Unit +
                     (s.Target < 0 ? ". Помпа — вакуум." : ". Помпа — давление.") + " Сброс — клапаном помпы.";
-            if (d.Mechanical && !manualReading) return "Точка " + s.Target + " " + d.Unit + " установлена. Считайте стрелку манометра и внесите показание в журнал [J].";
-            return "Точка " + s.Target + " " + d.Unit + " достигнута. Нажмите REC на ИКСУ для записи и перехода дальше. Будут записаны фактические показания приборов.";
+            if (d.Mechanical && !manualReading) return "Точка " + s.Target + " " + d.Unit + " установлена. Считайте показание манометра. Нажмите F4, введите отсчёт на панели справа и нажмите Enter или REC — журнал открывать не нужно.";
+            return "Точка " + s.Target + " " + d.Unit + " достигнута. Нажмите REC на ИКСУ для записи и перехода дальше.";
         }
 
         public static string ModeTitle(LabMode mode) => mode == LabMode.Learning ? "Обучение" : "Проверка";
@@ -93,7 +93,7 @@ namespace Laboratory
                     return configured ? "Настройки проверены. Откройте рабочий экран поверки ИКСУ. Запись — кнопкой REC." : Configuration(s.Definition);
                 case LabPhase.Hold: return "Выдерживайте " + s.Definition.HoldPressure + " " + s.Definition.Unit + " непрерывно 300 с. Осталось " + UnityEngine.Mathf.CeilToInt(s.Definition.HoldSeconds - s.HoldElapsed) + " с учебного времени.";
                 default: return (s.IsBackward ? "Подойдите к точке со стороны большего давления: " : "Подойдите к точке со стороны меньшего давления: ") +
-                    s.Target + " " + s.Definition.Unit + ". " + (s.Definition.Mechanical ? "Считайте стрелку, внесите показание в журнал." : "Считайте показания ИКСУ.") + " Запишите точку кнопкой REC.";
+                    s.Target + " " + s.Definition.Unit + ". " + (s.Definition.Mechanical ? "Введите показание манометра на панели справа [F4], подтвердите Enter или REC." : "Считайте показания ИКСУ.") + " Запишите точку кнопкой REC.";
             }
         }
     }

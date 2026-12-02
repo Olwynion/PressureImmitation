@@ -82,6 +82,7 @@ namespace Laboratory
         {
             if (!Session.CanFinish) return;
             if (ReadyForZero && !Session.Definition.Mechanical) CheckFinalZero();
+            else if (ReadyForZero && Session.Definition.Mechanical) FocusManometerReading();
             else _completion.Open();
         }
 

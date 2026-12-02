@@ -19,7 +19,7 @@ namespace Laboratory
             html.Append(@"
 @page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{margin:0;color:#172129;background:#e8edf0;font:10pt Arial,sans-serif;line-height:1.18}
 .page{max-width:273mm;margin:20px auto;padding:12mm;background:white}h1{font-size:16pt;margin:0 0 2mm}h2{font-size:11pt;margin:0 0 3mm}.status{padding:1.5mm 3mm;border:1px solid #657580;margin:2mm 0;font-weight:bold}
-.draft{border:2px solid #8b3636;color:#842b2b}.meta{display:grid;grid-template-columns:1fr 1fr;gap:1mm 7mm;margin-bottom:2mm}.meta div{overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;font-size:9.5pt;font-variant-numeric:tabular-nums}th,td{border:1px solid #8e9aa2;padding:1.1mm 1mm;text-align:right}th{background:#edf1f3;text-align:center}thead{display:table-header-group}tr{break-inside:avoid}p{margin:1.2mm 0}.summary{margin-top:2mm;border-top:1px solid #657580;padding-top:1.5mm;break-inside:avoid}.small{font-size:9pt;color:#394750}.signatures{display:flex;gap:14mm;margin-top:3mm}.signatures div{flex:1}.toolbar{max-width:273mm;margin:15px auto;font-size:14px}.toolbar button{font-size:14px;padding:8px 18px;cursor:pointer}
+.draft{border:2px solid #8b3636;color:#842b2b}.meta{display:grid;grid-template-columns:1fr 1fr;gap:1mm 7mm;margin-bottom:2mm}.meta div{overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;font-size:9.5pt;font-variant-numeric:tabular-nums}th,td{border:1px solid #8e9aa2;padding:0.7mm 1mm;text-align:right}th{background:#edf1f3;text-align:center}thead{display:table-header-group}tr{break-inside:avoid}p{margin:1.2mm 0}.summary{margin-top:2mm;border-top:1px solid #657580;padding-top:1.5mm;break-inside:avoid}.small{font-size:9pt;color:#394750}.reasons{display:grid;grid-template-columns:1fr 1fr;gap:1mm 5mm;font-size:9pt;margin:2mm 0}.reasons div{break-inside:avoid}.signatures{display:flex;gap:14mm;margin-top:3mm}.signatures div{flex:1}.toolbar{max-width:273mm;margin:15px auto;font-size:14px}.toolbar button{font-size:14px;padding:8px 18px;cursor:pointer}
 @media print{body{background:white}.page{max-width:none;margin:0;padding:0}.toolbar{display:none}a{color:inherit;text-decoration:none}}
 </style><div class='toolbar'><button onclick='window.print()'>Печать / сохранить в PDF</button> Формат A4, альбомная ориентация. Данные учебного тренажёра.</div><main class='page'>");
             html.Append("<h1>Протокол лабораторной работы ").Append(H(d.Number)).Append("</h1><h2>").Append(H(d.Title)).Append("</h2>");
@@ -43,26 +43,24 @@ namespace Laboratory
                 Cell(row.ForwardDone && row.BackwardDone, row.Variation(d.Span)); Cell(row.ForwardDone || row.BackwardDone, row.Gamma(d.Span));
                 html.Append("</tr>");
             }
-            html.Append("</tbody></table><div class='summary'><p><b>Учебная оценка датчика: ").Append(H(session.Mode == LabMode.Assessment && !session.ShutdownCompleted ? "Ожидает заключения студента" : session.Verdict))
+            html.Append("</tbody></table><div class='summary'><p><b>").Append(session.FinalConclusionReady ? "Итоговое учебное заключение: " : "Предварительное заключение: ").Append(H(session.Mode == LabMode.Assessment && !session.FinalConclusionReady ? "Ожидает завершения проверок и заключения студента" : session.Verdict))
                 .Append(".</b> γmax = ").Append(F(session.MaximumGamma)).Append(" %; βприв max = ").Append(F(session.MaximumVariation)).Append(" %.</p>");
-            html.Append("<p><b>Завершение:</b> измерения — ").Append(session.Complete ? "завершены" : "не завершены")
-                .Append("; оборудование — ").Append(session.ShutdownCompleted ? "отключено, давление сброшено" : "завершение не подтверждено").Append(".</p>");
-            html.Append("<p><b>Проверка нуля:</b> ");
-            if (session.ZeroChecked)
+            html.Append("<p><b>Обоснование:</b></p><div class='reasons'>");
+            foreach (var reason in session.VerdictExplanation.Split('\n'))
             {
-                html.Append("эталон ").Append(F(LabDefinition.Convert(session.ZeroReferenceMpa, "МПа", d.Unit))).Append(' ').Append(H(d.Unit))
-                    .Append("; прибор ").Append(F(session.ZeroReading)).Append(' ').Append(H(d.Unit)).Append("; ")
-                    .Append(session.ZeroWithinTolerance ? "в допуске" : "вне допуска — отклонение зафиксировано")
-                    .Append("; ").Append(session.ZeroCheckedUtc.Value.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture));
+                string line = reason.Trim();
+                if (line.Length == 0 || line.StartsWith("Окончательное") || line.StartsWith("Заключение относится")) continue;
+                html.Append("<div>").Append(H(line)).Append("</div>");
             }
-            else html.Append("не выполнена");
-            html.Append(".</p><p>Выдержка: ").Append(F(session.HoldElapsed)).Append("/300 с; учебный масштаб времени ×").Append(F(session.TimeScale))
-                .Append("; длительность сеанса: ").Append(session.Elapsed.ToString("0", CultureInfo.InvariantCulture)).Append(" с учебного времени; отклонённых действий: ").Append(session.RejectedActions).Append(".</p>");
+            html.Append("</div><p class='small'>Проверка нуля (UTC): ")
+                .Append(session.ZeroCheckedUtc.HasValue ? session.ZeroCheckedUtc.Value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) : "не выполнена")
+                .Append("; учебный масштаб времени ×").Append(F(session.TimeScale)).Append("; длительность сеанса: ")
+                .Append(session.Elapsed.ToString("0", CultureInfo.InvariantCulture)).Append(" с; отклонённых действий: ").Append(session.RejectedActions).Append(".</p>");
             html.Append("<p class='small'>Δ = эталон − показание; γ = max(|Δ↑|, |Δ↓|) / диапазон × 100 %; βприв = |Δ↑ − Δ↓| / диапазон × 100 %. При разных фактических давлениях это учебная оценка различия характеристик ходов относительно эталона, а не нормативное определение вариации. Для нормативной вариации нужны одинаковые нагрузки. Диапазон: ")
                 .Append(F(d.Span)).Append(' ').Append(H(d.Unit)).Append(". Источник: Маршалов, 2023, с. ").Append(H(d.SourcePages)).Append(". Учебный протокол тренажёра.</p>");
             if (d.Mechanical) html.Append("<p class='small'>ЛР 7.5: контрольные точки 0…4 кгс/см²; паспортный диапазон и давление выдержки — 0…6 кгс/см².</p>");
-            html.Append("<p><b>Действия студента:</b> ").Append(LabStudentAssessment.Score(session)).Append("/100; заключение студента: ")
-                .Append(Entry(session.StudentConclusion)).Append(". Оценка действий отделена от состояния датчика.</p>");
+            html.Append("<p class='small'><b>Учебная оценка процедуры:</b> ").Append(LabStudentAssessment.Score(session)).Append("/100 баллов; заключение студента: ")
+                .Append(Entry(session.StudentConclusion)).Append(". Баллы за этапы и условия выполнения; готовность ЛР отмечена отдельно.</p>");
             html.Append("<div class='signatures'><div>Подпись студента: ____________________</div><div>Подпись преподавателя: ____________________</div></div></div></main></html>");
             return html.ToString();
         }

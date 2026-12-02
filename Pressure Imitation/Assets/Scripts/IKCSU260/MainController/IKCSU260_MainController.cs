@@ -984,7 +984,7 @@ namespace IKCSU260.MainController
             if (menuSystem.Laboratory != null && menuSystem.Laboratory.Definition.Mechanical &&
                 (workbench == null || !workbench.TryManualReading(out testVal)))
             {
-                displayManager.UpdateStatus("Введите показание стрелки в журнале [J]"); return;
+                displayManager.UpdateStatus("Введите отсчёт: панель [F4]"); return;
             }
             menuSystem.SetCalibrationValue(refVal, testVal);
             if (menuSystem.LastSampleAccepted) workbench?.OnPointRecorded();

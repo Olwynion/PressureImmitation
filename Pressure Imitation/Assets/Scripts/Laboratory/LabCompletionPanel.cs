@@ -15,6 +15,10 @@ namespace Laboratory
         private GameObject _zeroLabel;
         private Button _check, _finish;
         private LabSession _displayedSession;
+        private bool _showReasons;
+        private bool _showScore;
+        private GameObject _scoreView;
+        private TextMeshProUGUI _scoreText;
         public bool IsEditing => _root != null && _root.activeSelf && (_name.isFocused || _group.isFocused || _instructor.isFocused || _zero.isFocused);
 
         public void Initialize(LabWorkbench workbench, Transform sheet, TMP_FontAsset font)
@@ -24,7 +28,9 @@ namespace Laboratory
             _root.transform.SetParent(sheet, false);
             Anchor(_root.GetComponent<RectTransform>(), new Vector2(0.01f, 0.015f), new Vector2(0.99f, 0.915f));
             _root.GetComponent<Image>().color = new Color32(24, 35, 45, 255);
-            Text("Title", "Завершение работы и протокол", new Vector2(0.04f, 0.92f), new Vector2(0.96f, 0.98f), 27);
+            Text("Title", "Завершение работы и протокол", new Vector2(0.04f, 0.92f), new Vector2(0.65f, 0.98f), 27);
+            Button("Обоснование", new Vector2(.67f, .92f), new Vector2(.84f, .98f), () => { _showScore = false; _showReasons = !_showReasons; Refresh(); });
+            Button("Баллы", new Vector2(.86f, .92f), new Vector2(.96f, .98f), () => { _showScore = !_showScore; Refresh(); });
             _name = Field("ФИО студента *", 0.84f, "Введите ФИО");
             _group = Field("Группа *", 0.76f, "Введите группу");
             _instructor = Field("Преподаватель", 0.68f, "Необязательно");
@@ -41,6 +47,12 @@ namespace Laboratory
             Button("Вывод: НЕ ГОДЕН", new Vector2(.51f, .32f), new Vector2(.96f, .38f), () => _workbench.Session.SetStudentConclusion("НЕ ГОДЕН"));
             _status = Text("Completion status", "", new Vector2(0.04f, 0.035f), new Vector2(0.96f, 0.30f), 21);
             _status.enableAutoSizing = true; _status.fontSizeMin = 15; _status.fontSizeMax = 21;
+            _scoreView = new GameObject("Score criteria", typeof(RectTransform), typeof(Image));
+            _scoreView.transform.SetParent(_root.transform, false);
+            Anchor(_scoreView.GetComponent<RectTransform>(), new Vector2(.02f, .02f), new Vector2(.98f, .90f));
+            _scoreView.GetComponent<Image>().color = new Color32(24, 35, 45, 255);
+            _scoreText = TextChild(_scoreView.transform, "Score breakdown", "", new Vector2(.025f, .025f), new Vector2(.975f, .975f), 24);
+            _scoreView.SetActive(false);
             _root.SetActive(false);
         }
 
@@ -64,7 +76,7 @@ namespace Laboratory
 
         public void ResetForSession()
         {
-            _zero.SetTextWithoutNotify(""); _displayedSession = null; _root.SetActive(false);
+            _zero.SetTextWithoutNotify(""); _displayedSession = null; _showReasons = _showScore = false; _scoreView.SetActive(false); _root.SetActive(false);
         }
 
         public void RefreshLayout(bool portrait)
@@ -83,14 +95,18 @@ namespace Laboratory
             _check.interactable = s.CanFinish && !s.ShutdownCompleted;
             _finish.interactable = s.CanFinish && !s.ShutdownCompleted;
             string Mark(bool complete) => complete ? "[+]" : "[ ]";
-            _status.text = "ЛР " + s.Definition.Number + " · результат прибора: " + (s.Mode == LabMode.Assessment && !s.ShutdownCompleted ? "заключение студента — " + s.StudentConclusion : s.Verdict) + "\n" +
+            _status.text = "ЛР " + s.Definition.Number + " · результат прибора: " + (s.Mode == LabMode.Assessment && !s.FinalConclusionReady ? "предварительное заключение; вывод студента — " + s.StudentConclusion : s.Verdict) + "\n" +
                 Mark(s.Complete) + " Измерения завершены" + (s.Phase == LabPhase.Cancelled ? " (цикл прерван)" : "") + "\n" +
                 Mark(_workbench.CanDisconnectPressureLine) + " Давление и разрежение сброшены в коллекторе и приборе\n" +
                 Mark(s.ZeroChecked) + " Ноль проверен" + (s.ZeroChecked ? ": " + s.ZeroReading.ToString("0.###") + " " + s.Definition.Unit + (s.ZeroWithinTolerance ? " — в допуске" : " — вне допуска, записано") : "") + "\n" +
                 Mark(!s.PneumaticConnected && !s.ReferenceConnected && !s.SignalConnected && !s.ValveOpen && !_workbench.IsIksuPowered) + " Вентиль закрыт, шланг и кабели сняты, ИКСУ выключен\n" +
-                Mark(s.ShutdownCompleted) + " Завершение подтверждено\n\n" + s.Message + "\n" + _workbench.CompletionNotice + "\nЗаключение: " + s.StudentConclusion + " · Действия: " + LabStudentAssessment.Score(s) + "/100";
+                Mark(s.ShutdownCompleted) + " Завершение подтверждено\n\n" + s.Message + "\n" + _workbench.CompletionNotice + "\nЗаключение: " + s.StudentConclusion + " · Учебные баллы: " + LabStudentAssessment.Score(s) + "/100";
             if (s.Mode == LabMode.Learning && !s.ShutdownCompleted)
                 _status.text += "\nДалее: " + _workbench.LearningNextAction;
+            if (_showReasons)
+                _status.text = (s.FinalConclusionReady ? "Итоговое заключение: " + s.Verdict : "Предварительное заключение; проверки ещё не завершены") + "\n\n" + s.VerdictExplanation;
+            _scoreView.SetActive(_showScore);
+            if (_showScore) _scoreText.text = LabStudentAssessment.Summary(s);
         }
 
         private TMP_InputField Field(string label, float bottom, string placeholder)

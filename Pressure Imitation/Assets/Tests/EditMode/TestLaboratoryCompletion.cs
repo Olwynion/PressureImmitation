@@ -57,7 +57,7 @@ public class TestLaboratoryCompletion
         Assert.IsTrue(s.CheckFinalZero(0, 0, reading, true)); Assert.IsFalse(s.ZeroWithinTolerance);
         s.SetConnections(false, false, false, true, false); s.SetStudentInfo("Автотест", "Т-01", "");
         Assert.IsTrue(s.FinishShutdown(0, 0, false)); Assert.AreEqual("НЕ ГОДЕН", s.Verdict);
-        StringAssert.Contains("вне допуска", LabProtocolPrint.Render(s));
+        StringAssert.Contains("вне допуска", System.Net.WebUtility.HtmlDecode(LabProtocolPrint.Render(s)));
     }
 
     [Test]
@@ -87,9 +87,12 @@ public class TestLaboratoryCompletion
     public void ZeroReturnOutsideTolerance_FailsInstrumentEvenWhenCycleErrorsPass()
     {
         var s = Measured(LabKind.Pressure76);
-        Assert.AreEqual("ГОДЕН", s.Verdict);
+        Assert.IsFalse(s.FinalConclusionReady); StringAssert.StartsWith("ПРЕДВАРИТЕЛЬНО", s.Verdict);
         Assert.IsTrue(s.CheckFinalZero(0, 0, s.Definition.Span * s.Definition.Accuracy / 50, true));
-        Assert.AreEqual("НЕ ГОДЕН", s.Verdict);
+        Assert.IsFalse(s.FinalConclusionReady); StringAssert.StartsWith("ПРЕДВАРИТЕЛЬНО", s.Verdict);
+        Assert.IsFalse(s.MeasuredCharacteristicsWithinTolerance);
+        s.SetStudentInfo("Тест", "Группа", ""); s.SetConnections(false, false, false, true, false);
+        Assert.IsTrue(s.FinishShutdown(0, 0, false)); Assert.AreEqual("НЕ ГОДЕН", s.Verdict);
     }
 
     [Test]

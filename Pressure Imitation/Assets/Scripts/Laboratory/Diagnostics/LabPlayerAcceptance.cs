@@ -258,6 +258,30 @@ namespace Laboratory.Diagnostics
 
         private IEnumerator CheckVisualSizes()
         {
+            if (_wb.Session.Definition.Mechanical)
+            {
+                _wb.SetJournalOpen(false);
+                var camera = Camera.main; var gauge = FindObjectOfType<ThreeD.AnalogGaugeVisual>(true);
+                var look = FindObjectOfType<FirstPersonCameraController>(true);
+                Check(camera != null && gauge != null, "Camera and analog gauge exist for gaze validation");
+                bool wasLook = look != null && look.enabled, held = _iksu.IsActive, wasPlayer = _player.enabled;
+                Vector3 position = camera.transform.position; Quaternion rotation = camera.transform.rotation;
+                if (held) _iksu.StopInteraction();
+                if (look != null) look.enabled = false; _player.enabled = false;
+                camera.transform.position = gauge.transform.position - gauge.transform.forward * 2;
+                camera.transform.rotation = Quaternion.LookRotation(gauge.transform.forward, gauge.transform.up);
+                Physics.SyncTransforms(); yield return new WaitForSecondsRealtime(.4f);
+                var value = (TextMeshProUGUI)typeof(LabWorkbench).GetField("_manometerValue", Private).GetValue(_wb);
+                Check(ThreeD.ManometerGaze.IsLookingAtDial(camera, gauge.transform) && value.gameObject.activeInHierarchy,
+                    "Manometer numeric hint appears when looking directly at its dial");
+                yield return Screenshot("manometer-direct-look-" + _wb.Session.Mode);
+                camera.transform.rotation = Quaternion.LookRotation(-gauge.transform.forward, gauge.transform.up);
+                yield return new WaitForSecondsRealtime(.3f);
+                Check(!value.gameObject.activeInHierarchy, "Looking away hides the numeric hint while entry remains available");
+                camera.transform.position = position; camera.transform.rotation = rotation;
+                if (look != null) look.enabled = wasLook; _player.enabled = wasPlayer;
+                if (held) _iksu.Interact(_player.transform); yield return new WaitForSecondsRealtime(.5f);
+            }
             foreach (var size in new[] { new Vector2Int(1920, 1080), new Vector2Int(1280, 720), new Vector2Int(800, 1280) })
             {
                 Screen.SetResolution(size.x, size.y, false); yield return new WaitForSecondsRealtime(.4f);
@@ -413,7 +437,12 @@ namespace Laboratory.Diagnostics
 
         private void Connect(LabPortKind first, LabPortKind second)
         {
-            Port(first).Interact(_player.transform); Port(second).Interact(_player.transform);
+            Port(first).Interact(_player.transform);
+            Check(Port(second).IsSuggested == !_wb.IsAssessment, "Counterpart highlight follows learning/assessment mode");
+            Check(_wb.Ports.Ports.Where(p => p.gameObject.activeInHierarchy && p != Port(second)).All(p => !p.IsSuggested),
+                "Only the compatible destination is highlighted");
+            Port(second).Interact(_player.transform);
+            Check(_wb.Ports.Ports.All(p => !p.IsSuggested), "Connection clears destination highlight");
         }
 
         private IEnumerator PrepareCase(LabMode mode)
@@ -425,6 +454,13 @@ namespace Laboratory.Diagnostics
             if (!_main.IsPowered) Hardware("powerButton");
             yield return new WaitForSecondsRealtime(0.7f);
             Check(!_menu.LaboratorySettingsMatch(), "No automatic IKSU configuration");
+            if (mode == LabMode.Learning)
+            {
+                Port(LabPortKind.Pump).Interact(_player.transform);
+                Check(Port(LabPortKind.Collector).IsSuggested, "Correct collector socket is highlighted for the hose");
+                yield return Screenshot(_wb.Session.Definition.Number + "-connection-destination");
+                Port(LabPortKind.Pump).Interact(_player.transform);
+            }
             if (mode == LabMode.Assessment)
             {
                 _wb.SetJournalOpen(true);
@@ -440,6 +476,12 @@ namespace Laboratory.Diagnostics
             Check(_wb.Session.Phase == LabPhase.Preparation, "Closed valve cannot advance trial");
             _wb.SetJournalOpen(false);
             var valve = _wb.Valves.Branch(_wb.Valves.SelectedIndex);
+            var bounds = valve.GetComponent<Renderer>().bounds;
+            Physics.SyncTransforms();
+            var interaction = FindObjectOfType<InteractionSystem>();
+            Check(interaction.ResolveInteractionTarget(new Ray(bounds.center + Vector3.right * .8f, Vector3.left)) == valve,
+                "Selected stand valve is hit by the real pointer ray");
+            valve.OnHoverEnter(); Check(valve.GetComponent<global::Outline>().enabled, "Selected stand valve highlights on hover"); valve.OnHoverExit();
             valve.Interact(_player.transform); valve.SetClosureDegree(0); valve.StopInteraction();
             yield return null;
             Check(_wb.Valves.SelectedOpen, "Selected physical valve opens");
@@ -580,8 +622,12 @@ namespace Laboratory.Diagnostics
         {
             if (_wb.Session.Definition.Mechanical)
             {
-                var input = (TMP_InputField)typeof(LabWorkbench).GetField("_manual", Private).GetValue(_wb);
+                _wb.SetJournalOpen(false); _wb.FocusManometerReading();
+                var input = (TMP_InputField)typeof(LabWorkbench).GetField("_quickReading", Private).GetValue(_wb);
                 input.text = _bridge.SensorPressure.ToString("0.00", CultureInfo.InvariantCulture);
+                Check(!_wb.IsJournalOpen && _wb.HasManualReading, "Mechanical reading entered without opening journal");
+                input.onSubmit.Invoke(input.text); input.DeactivateInputField();
+                return;
             }
             Hardware("archiveButton");
         }
@@ -678,6 +724,8 @@ namespace Laboratory.Diagnostics
                 yield return SetPressure(d.Target(i)); Record(); Check(s.Rows[i].BackwardDone, "Backward point recorded: " + i);
             }
             Check(s.Complete && !s.WorkCompleted, "Last point completes measurements but not shutdown");
+            Check(!s.FinalConclusionReady && s.Verdict.StartsWith("ПРЕДВАРИТЕЛЬНО") && !s.Verdict.Contains("ГОДЕН"),
+                "Completed measurements cannot produce a final verdict before zero and shutdown");
         }
 
         private IEnumerator Shutdown(bool complete)
@@ -690,6 +738,7 @@ namespace Laboratory.Diagnostics
             string prefix = s.Definition.Number + "-" + s.Mode + (complete ? "-complete" : "-aborted");
             string draft = _wb.SavePrintableProtocol(false);
             Check(File.ReadAllText(draft).Contains("ЧЕРНОВИК"), "Draft cannot claim full completion");
+            Check(File.ReadAllText(draft).Contains("Предварительное заключение"), "Draft identifies its conclusion as preliminary");
             Check(!_wb.FinishWork(), "Premature finish is rejected");
             yield return SetPressure(s.Definition.TrialPressure);
             _wb.Valves.SetSelectedOpen(false); yield return null;
@@ -705,6 +754,7 @@ namespace Laboratory.Diagnostics
             Check(!s.ZeroChecked, "New pressure invalidates prior zero check");
             yield return SetPressure(0); reading = _bridge.SensorPressure.ToString("0.00", CultureInfo.InvariantCulture);
             Check(_wb.CheckFinalZero(reading), "Repeated zero check succeeds");
+            Check(!s.FinalConclusionReady && !s.Verdict.Contains("ГОДЕН"), "Zero check alone cannot finalize the verdict");
             _wb.Valves.SetSelectedOpen(false); yield return null;
             if (!s.Definition.Mechanical) Port(LabPortKind.Sensor).Interact(_player.transform);
             Port(LabPortKind.Interface).Interact(_player.transform); Port(LabPortKind.Pump).Interact(_player.transform);
@@ -716,14 +766,30 @@ namespace Laboratory.Diagnostics
             Hardware("escapeButton");
             Check(_menu.CurrentNode.id == "root", "BACK exits working mode to main menu");
             Hardware("powerButton"); yield return null;
-            if (complete) s.SetStudentConclusion(s.Verdict);
+            if (complete) s.SetStudentConclusion(s.MeasuredCharacteristicsWithinTolerance ? "ГОДЕН" : "НЕ ГОДЕН");
             _wb.OpenCompletion(); Check(_wb.FinishWork(), "Safe shutdown completes");
+            Check(s.FinalConclusionReady == complete, "Final conclusion requires a full cycle and safe completion");
             Check(s.WorkCompleted == complete, "Aborted and completed procedures remain distinct");
             string html = _wb.SavePrintableProtocol(false);
             Check(File.Exists(html) && File.Exists(Path.ChangeExtension(html, ".csv")), "Standalone writes CSV and printable protocol");
             File.Copy(html, Path.Combine(_output, prefix + ".html"), true);
             File.Copy(Path.ChangeExtension(html, ".csv"), Path.Combine(_output, prefix + ".csv"), true);
             yield return Screenshot(prefix);
+            if (complete)
+            {
+                FindObjectsOfType<Button>().First(b => b.name == "Обоснование").onClick.Invoke();
+                yield return Screenshot(prefix + "-reasons");
+                var reason = FindObjectsOfType<TextMeshProUGUI>().First(t => t.name == "Completion status");
+                reason.ForceMeshUpdate(); Check(!reason.isTextOverflowing && reason.text.Contains("Ноль:") && reason.text.Contains("γmax"),
+                    "Reason panel fits and explains zero and measured errors");
+                FindObjectsOfType<Button>().First(b => b.name == "Обоснование").onClick.Invoke();
+                FindObjectsOfType<Button>().First(b => b.name == "Баллы").onClick.Invoke();
+                yield return Screenshot(prefix + "-score");
+                var score = FindObjectsOfType<TextMeshProUGUI>().First(t => t.name == "Score breakdown");
+                score.ForceMeshUpdate(); Check(!score.isTextOverflowing && score.text.Contains("не процент готовности"),
+                    "Score criteria distinguish points from completion and fit on screen");
+                FindObjectsOfType<Button>().First(b => b.name == "Баллы").onClick.Invoke();
+            }
             _wb.SetJournalOpen(false); _iksu.StopInteraction();
         }
     }

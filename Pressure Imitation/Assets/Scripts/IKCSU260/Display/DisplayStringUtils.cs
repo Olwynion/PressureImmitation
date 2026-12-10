@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 
 namespace IKCSU260.Display
 {
@@ -24,8 +24,6 @@ namespace IKCSU260.Display
             string[] lines = text.Split('\n');
             var result = new StringBuilder();
 
-            // В оригинале логика была простой: просто собрать строки обратно.
-            // Если в будущем нужно будет обернуть вторую строку в теги <size=...>, делать это здесь.
             for (int i = 0; i < lines.Length; i++)
             {
                 result.Append(lines[i]).Append('\n');

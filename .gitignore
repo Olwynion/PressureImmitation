@@ -22,8 +22,7 @@ Recordings/
 *.opendb
 *.VC.db
 
-# Local editor bridge and test output
-unity-mcp-server/
+# Local test output
 **/Assets/TestResults*.xml
 **/Assets/TestResults*.xml.meta
 

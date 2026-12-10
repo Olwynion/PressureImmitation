@@ -8,23 +8,21 @@ public class PressureMeasurement : MonoBehaviour
     [SerializeField] private string[] pressureUnits = { "МПа", "кгс/см²", "bar", "psi", "кПа" };
     [SerializeField] private MenuSystem menuSystem; // Ссылка на меню
 
-    // --- Внутренние данные ---
     private float _rawPressure = 0f; // Мгновенное физическое давление
     private float _pressureSum, _rawCurrent, _currentSum;
     private readonly Queue<float> _currentBuffer = new Queue<float>();
     private Queue<float> pressureBuffer = new Queue<float>(); // Буфер для сглаживания
-    
-    // --- Публичные свойства ---
-    
+
+
     // Возвращает СГЛАЖЕННОЕ давление
-    public float CurrentPressure 
+    public float CurrentPressure
     {
-        get 
+        get
         {
             if (pressureBuffer.Count == 0) return _rawPressure;
             return _pressureSum / pressureBuffer.Count;
         }
-        set 
+        set
         {
             _rawPressure = value;
             pressureBuffer.Clear(); _pressureSum = 0f;
@@ -39,7 +37,6 @@ public class PressureMeasurement : MonoBehaviour
     private bool isActive = false;
     private float updateTimer = 0f;
 
-    // --- Инициализация ---
 
     public void Initialize()
     {
@@ -53,14 +50,13 @@ public class PressureMeasurement : MonoBehaviour
         _rawCurrent = 0f; _currentBuffer.Clear(); _currentSum = 0f;
         pressureBuffer.Clear(); _pressureSum = 0f;
         isActive = false;
-        
-        if (menuSystem == null) 
+
+        if (menuSystem == null)
             menuSystem = FindObjectOfType<MenuSystem>();
     }
 
-    // --- Управление состоянием ---
 
-    public bool IsActive() // Метод, который вы потеряли
+    public bool IsActive()
     {
         return isActive;
     }
@@ -81,7 +77,6 @@ public class PressureMeasurement : MonoBehaviour
         isActive = false;
     }
 
-    // --- Основной цикл обновления ---
 
     public void UpdateMeasurement(float deltaTime)
     {
@@ -92,7 +87,7 @@ public class PressureMeasurement : MonoBehaviour
         updateTimer = 0f;
 
         // 1. Получаем настройку усреднения
-        int avgCount = 10; 
+        int avgCount = 10;
         if (menuSystem != null) avgCount = menuSystem.GetSettings().averaging;
         if (avgCount < 1) avgCount = 1;
         if (avgCount > 100) avgCount = 100;
@@ -109,7 +104,6 @@ public class PressureMeasurement : MonoBehaviour
         }
     }
 
-    // --- Методы управления давлением (для совместимости) ---
 
     // Метод, который вызывает PressureDataBridge (установка значения в МПа)
     public void SetPressure(float pressureInMPa)
@@ -146,7 +140,6 @@ public class PressureMeasurement : MonoBehaviour
         return p >= min && p <= max;
     }
 
-    // --- Конвертация и отображение ---
 
     public string GetDisplayText()
     {
@@ -157,7 +150,7 @@ public class PressureMeasurement : MonoBehaviour
         // Точность из настроек
         int precision = 3;
         if (menuSystem != null) precision = menuSystem.GetSettings().precision;
-        
+
         return displayValue.ToString("F" + precision) + " " + unit;
     }
 
@@ -170,13 +163,13 @@ public class PressureMeasurement : MonoBehaviour
     {
         return pressureUnits[currentUnitIndex];
     }
-    
+
     public int GetCurrentUnitIndex()
     {
         return currentUnitIndex;
     }
 
-    public string GetAllUnits() // Если где-то используется
+    public string GetAllUnits()
     {
         return string.Join(",", pressureUnits);
     }
@@ -203,8 +196,7 @@ public class PressureMeasurement : MonoBehaviour
     {
         return ConvertPressure(pressureInMPa, BaseUnit, GetCurrentUnit());
     }
-    
-    // Метод для обратной совместимости, если кто-то вызывает ConvertFromCurrentUnit
+
     public float ConvertFromCurrentUnit(float pressure)
     {
         return ConvertPressure(pressure, GetCurrentUnit(), BaseUnit);

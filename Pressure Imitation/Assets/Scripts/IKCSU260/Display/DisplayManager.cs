@@ -6,8 +6,7 @@ namespace IKCSU260.Display
 {
     public class DisplayManager : MonoBehaviour
     {
-        // --- ДАННЫЕ (Сериализованные поля не трогаем, чтобы не сбить настройки в Unity) ---
-    
+
         [Header("Элементы интерфейса")]
         [SerializeField] private TextMeshProUGUI displayText;
         [SerializeField] private TextMeshProUGUI statusLine;
@@ -20,19 +19,16 @@ namespace IKCSU260.Display
         [Header("Настройки дисплея")]
         [SerializeField] private Color textColor = Color.blue;
         [SerializeField] private int menuFontSize = 18;
-        // measurementFontSize удален, так как не использовался в логике, 
-        // но если он нужен для обратной совместимости сериализации, можно оставить с атрибутом [HideInInspector]
         [SerializeField] private int measurementValueFontSize = 40;
-    
+
         // Приватные настройки
         private const int SmallFontSize = 18;
         private const int MinAutoFontSize = 10;
-    
+
         // Состояние
         public float currentAlpha = 1.0f;
         public bool IsInMeasurementMode { get; private set; } = false;
 
-        // --- ЛОГИКА ---
 
         public void Initialize()
         {
@@ -40,7 +36,7 @@ namespace IKCSU260.Display
             statusLine.SetupStyle(SmallFontSize, GetCurrentColor(), TextAlignmentOptions.BottomLeft);
             batteryIndicator.SetupStyle(SmallFontSize, GetCurrentColor(), TextAlignmentOptions.TopRight);
             timeDisplay.SetupStyle(SmallFontSize, GetCurrentColor(), TextAlignmentOptions.TopLeft);
-        
+
             // Настройка индикатора со специфичными якорями
             // Якоря задаются разметкой дисплея модели.
             indicatorText.SetupStyle(SmallFontSize, GetCurrentColor(), TextAlignmentOptions.BottomRight);
@@ -68,12 +64,11 @@ namespace IKCSU260.Display
             displayText.ForceMeshUpdate();
         }
 
-        // --- ПРИВАТНЫЕ МЕТОДЫ ПРИМЕНЕНИЯ РЕЖИМОВ ---
 
         private void ApplyMeasurementMode()
         {
             IsInMeasurementMode = true;
-        
+
             displayText.SetupMainScreenStyle(
                 fontSize: measurementValueFontSize,
                 style: FontStyles.Bold,
@@ -82,11 +77,11 @@ namespace IKCSU260.Display
                 wordWrap: true,
                 autoSize: true
             );
-        
+
             // Доп. коррекция выравнивания
             displayText.horizontalAlignment = HorizontalAlignmentOptions.Center;
             displayText.verticalAlignment = VerticalAlignmentOptions.Middle;
-        
+
             // Обновляем цвет (на случай изменения контраста)
             displayText.color = GetCurrentColor();
         }
@@ -94,7 +89,7 @@ namespace IKCSU260.Display
         private void ApplyMenuMode(bool isMenu)
         {
             IsInMeasurementMode = false;
-    
+
             // Общие настройки цвета
             displayText.color = GetCurrentColor();
 
@@ -126,13 +121,12 @@ namespace IKCSU260.Display
             }
         }
 
-        // --- ОБНОВЛЕНИЕ UI ---
 
         public void SetIndicatorText(string text) => indicatorText.SetTextSafe(presentation == null ? text : (text ?? "").Replace('▲', '↑').Replace('▼', '↓'));
         public void UpdateStatus(string status) => statusLine.SetTextSafe(presentation != null && status == "Поверка активна" && !string.IsNullOrEmpty(presentation.CalibrationStatus) ? presentation.CalibrationStatus : status);
         public void UpdateTime(string time) => timeDisplay.SetTextSafe(time);
         public void UpdateBattery(string batteryIcon) => batteryIndicator.SetTextSafe(batteryIcon);
-    
+
         public void ClearDisplay()
         {
             displayText.SetTextSafe("");
@@ -144,7 +138,7 @@ namespace IKCSU260.Display
         public void SetBacklight(bool isOn)
         {
             if (displayText == null) return;
-        
+
             if (presentation != null) presentation.SetBacklight(isOn);
             Color baseCol = textColor;
             baseCol.a = currentAlpha;
@@ -152,7 +146,6 @@ namespace IKCSU260.Display
             displayText.color = isOn ? baseCol : baseCol * 0.5f;
         }
 
-        // --- КОНТРАСТ И ЭФФЕКТЫ ---
 
         public void SetDisplayContrast(int contrastPercent)
         {

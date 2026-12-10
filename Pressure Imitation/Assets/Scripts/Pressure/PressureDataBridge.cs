@@ -103,7 +103,6 @@ namespace Pressure
             }
         }
 
-        // Старый вспомогательный метод, если где-то ещё используется
         public float GetCurrentPressure()
         {
             return pressureController != null ? pressureController.GetPressureInMPa() : 0f;

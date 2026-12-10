@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 public interface IInteractable
 {
@@ -9,6 +9,6 @@ public interface IInteractable
     void OnHoverExit();
     KeyCode GetInteractionKey();
     bool BlocksOtherInteraction();
-    bool IsActive { get; } // Добавляем свойство для проверки активности
+    bool IsActive { get; }
 }
 

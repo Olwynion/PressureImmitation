@@ -25,8 +25,8 @@ namespace Laboratory.Tests
                 Assert.AreEqual(readings, primary.text);
                 Assert.AreEqual(VerticalAlignmentOptions.Middle, primary.verticalAlignment);
                 Assert.AreEqual(HorizontalAlignmentOptions.Center, primary.horizontalAlignment);
-                Assert.Greater(primary.rectTransform.anchorMin.y, .15f);
-                Assert.LessOrEqual(primary.rectTransform.anchorMax.y, .81f);
+                Assert.Greater(primary.rectTransform.anchorMin.y, .09f);
+                Assert.LessOrEqual(primary.rectTransform.anchorMax.y, .85f);
             }
             finally { Object.DestroyImmediate(root); }
         }
@@ -53,7 +53,7 @@ namespace Laboratory.Tests
                 rows = (TextMeshProUGUI[])typeof(IKSULcdPresentation).GetField("_rows", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(presenter);
                 Assert.AreEqual(5, rows.Length); Assert.IsTrue(rows[4].enabled);
                 Assert.AreEqual("Архив", rows[4].text);
-                Assert.Greater(rows[4].rectTransform.anchorMin.y, .15f);
+                Assert.Greater(rows[4].rectTransform.anchorMin.y, .10f);
             }
             finally { Object.DestroyImmediate(root); }
         }

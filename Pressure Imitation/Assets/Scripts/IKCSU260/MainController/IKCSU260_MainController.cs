@@ -26,7 +26,7 @@ namespace IKCSU260.MainController
 
         #region Constants & Fields
         private const float DISPLAY_UPDATE_INTERVAL = 0.3f;
-        
+
         // Флаги состояния
         private bool isPowerOn = false;
         private bool _resumePressureVerification;
@@ -36,17 +36,17 @@ namespace IKCSU260.MainController
         private bool isBacklightOn = true;
         private bool isEditingRange = false;
         private bool editingUpperLimit = false;
-        private bool isEditingNumber = false; 
+        private bool isEditingNumber = false;
 
         // Переменные времени выполнения
         private AppState currentState = AppState.Off;
         private string currentInput = "";
-        private string tempInputString = ""; 
-        
+        private string tempInputString = "";
+
         private float _displayUpdateTimer = 0f;
         private float _cachedSimulatedCurrent = 4f;
         private float messageTimer = 0f;
-        
+
         private bool _isRenderingMenu = false;
 
         private int archiveScrollIndex = 0;
@@ -85,7 +85,6 @@ namespace IKCSU260.MainController
             if (!IsInitialized || _tickFrame == Time.frameCount) return;
             _tickFrame = Time.frameCount;
             TickDeviceFeatures(Time.unscaledDeltaTime);
-            // ГЛАВНОЕ: Если выключено, ничего не обновляем!
             if (!isPowerOn) return;
 
             ValidateState();
@@ -106,12 +105,11 @@ namespace IKCSU260.MainController
             inputHandler.Initialize();
             pressureMeasurement.Initialize();
             if (Application.isPlaying) Laboratory.LabWorkbench.Ensure(menuSystem);
-            
-            // --- ПОЛНАЯ ОЧИСТКА ПРИ СТАРТЕ ---
+
             isPowerOn = false;
             currentState = AppState.Off;
-            
-            displayManager.SetBacklight(false); 
+
+            displayManager.SetBacklight(false);
             displayManager.ClearDisplay();
             displayManager.UpdateStatus("");
             displayManager.SetIndicatorText(""); // Скрываем стрелочки
@@ -149,7 +147,6 @@ namespace IKCSU260.MainController
 
         private void UpdateDeviceTime()
         {
-            // Обновляем время ТОЛЬКО если включено (проверка в Update уже есть)
             DateTime devTime = menuSystem.GetDeviceTime();
             displayManager.UpdateTime(devTime.ToString("HH:mm"));
         }
@@ -201,7 +198,7 @@ namespace IKCSU260.MainController
         public void RenderMenu()
         {
             if (_isRenderingMenu || !isPowerOn || currentState == AppState.TemporaryMessage) return;
-            
+
             _isRenderingMenu = true;
             try
             {
@@ -257,7 +254,7 @@ namespace IKCSU260.MainController
             bool isResults = menuSystem.IsInResultsMode;
             string text = menuSystem.GetCurrentDisplayText();
             string indicators = menuSystem.GetIndicatorText();
-            
+
             displayManager.DisplayText(text, false, !isResults);
             displayManager.SetIndicatorText(indicators);
         }
@@ -325,7 +322,7 @@ namespace IKCSU260.MainController
             int contrast = menuSystem.GetSettings().contrast;
             displayManager.DisplayText($"Контраст: {contrast}%\nНажмите Вверх/Вниз\nдля изменения", false, false);
         }
-        
+
         private void UpdateRangeSetupDisplay()
         {
             var calData = menuSystem.GetCalibrationData();
@@ -384,8 +381,8 @@ namespace IKCSU260.MainController
         }
 
         private void UpdateSimulatedCurrent(
-            MenuSystem.CalibrationData calData, 
-            float cleanPressure, 
+            MenuSystem.CalibrationData calData,
+            float cleanPressure,
             MenuSystem.CalibrationPoint pt)
         {
             if (pressureBridge != null && pressureBridge.HasSample)
@@ -416,7 +413,7 @@ namespace IKCSU260.MainController
                 isEditingNumber = false;
                 currentInput = "";
                 menuSystem.ResetToMainMenu();
-                
+
                 isBacklightOn = true;
                 displayManager.SetBacklight(true);
                 displayManager.SetDisplayContrast(menuSystem.GetSettings().contrast);
@@ -434,7 +431,7 @@ namespace IKCSU260.MainController
                     menuSystem.Laboratory.Cancel("ИКСУ выключен до завершения измерений");
                 menuSystem.GetCalibrationData().isCalibrationActive = false;
                 pressureMeasurement.StopMeasurement();
-                
+
                 // ПОЛНАЯ ОЧИСТКА ЭКРАНА
                 displayManager.ClearDisplay();
                 displayManager.UpdateStatus("");
@@ -447,7 +444,7 @@ namespace IKCSU260.MainController
 
         private void ToggleBacklight()
         {
-            if (!isPowerOn) return; 
+            if (!isPowerOn) return;
             isBacklightOn = !isBacklightOn;
             displayManager.SetBacklight(isBacklightOn);
         }
@@ -545,7 +542,7 @@ namespace IKCSU260.MainController
 
             int idx = records.IndexOf(currentRecord);
             idx = up ? (idx - 1) : (idx + 1);
-            
+
             if (idx < 0) idx = records.Count - 1;
             if (idx >= records.Count) idx = 0;
 
@@ -675,10 +672,10 @@ namespace IKCSU260.MainController
             {
                 case "Пределы диапазона": EnterRangeSetupMode(); break;
                 case "Начать поверку": StartCalibrationProcess(); break;
-                case "Результаты": 
-                    menuSystem.EnterResultsMode(); 
-                    RenderMenu(); 
-                    displayManager.UpdateStatus("Результаты"); 
+                case "Результаты":
+                    menuSystem.EnterResultsMode();
+                    RenderMenu();
+                    displayManager.UpdateStatus("Результаты");
                     break;
                 default:
                     if (menuSystem.SelectCurrentItem()) { RenderMenu(); displayManager.UpdateStatus("Выбрано"); }
@@ -1022,7 +1019,7 @@ namespace IKCSU260.MainController
         }
         public AppState GetCurrentState() => currentState;
         #endregion
-        
+
         public void EmulatePt100(float resistance, float temp)
         {
             emulationData.emulatedValue = temp;

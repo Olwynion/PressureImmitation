@@ -75,6 +75,7 @@ namespace IKCSU260.Display
             _primary.margin = new Vector4(12, 4, 12, 4);
             _primary.fontSizeMax = measurement ? 118 : 76;
             _primary.fontSizeMin = 28;
+            _primary.fontStyle = measurement ? FontStyles.Normal : FontStyles.Bold;
             _primary.enableAutoSizing = true;
             _primary.overflowMode = TextOverflowModes.Masking;
             _primary.alignment = TextAlignmentOptions.Center;
@@ -93,8 +94,8 @@ namespace IKCSU260.Display
                     if (index >= _rows.Length) break;
                     bool selected = line.TrimStart().StartsWith(">");
                     int rowCount = Mathf.Min(_rows.Length, System.Array.FindAll(lines, lineText => !string.IsNullOrWhiteSpace(lineText)).Length - 1);
-                    float rowHeight = 0.64f / Mathf.Max(1, rowCount);
-                    float top = 0.80f - index * rowHeight;
+                    float rowHeight = 0.73f / Mathf.Max(1, rowCount);
+                    float top = 0.84f - index * rowHeight;
                     var rowRect = _rows[index].rectTransform;
                     rowRect.anchorMin = new Vector2(0.055f, top - rowHeight + 0.008f);
                     rowRect.anchorMax = new Vector2(0.95f, top);
@@ -103,8 +104,11 @@ namespace IKCSU260.Display
                     band.anchorMin = new Vector2(0.03f, top - rowHeight + 0.008f);
                     band.anchorMax = new Vector2(0.97f, top);
                     band.offsetMin = band.offsetMax = Vector2.zero;
-                    _rows[index].fontSizeMax = rowCount <= 3 ? 86 : 68;
-                    _rows[index].fontSizeMin = 36;
+                    _rows[index].fontSizeMax = rowCount <= 3 ? 100 : 88;
+                    _rows[index].fontStyle = FontStyles.Bold;
+                    _rows[index].enableWordWrapping = false;
+                    _rows[index].margin = Vector4.zero;
+                    _rows[index].fontSizeMin = 48;
                     _rows[index].text = line.Trim().TrimStart('>').TrimStart();
                     _rows[index].enabled = true;
                     _rows[index].color = selected ? new Color(_paper.r, _paper.g, _paper.b, ink.a) : ink;
@@ -148,8 +152,8 @@ namespace IKCSU260.Display
             _unit.fontSizeMax = 72;
             _unit.enabled = !string.IsNullOrEmpty(_unit.text);
             var rect = _primary.rectTransform;
-            rect.anchorMin = new Vector2(0.04f, 0.18f);
-            rect.anchorMax = new Vector2(_unit.enabled ? 0.76f : 0.96f, 0.80f);
+            rect.anchorMin = new Vector2(0.04f, measurement ? 0.18f : 0.10f);
+            rect.anchorMax = new Vector2(_unit.enabled ? 0.76f : 0.96f, measurement ? 0.80f : 0.84f);
             rect.offsetMin = rect.offsetMax = Vector2.zero;
             _header.color = ink;
             _unit.color = ink;

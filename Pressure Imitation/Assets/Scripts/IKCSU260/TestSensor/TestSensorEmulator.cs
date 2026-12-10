@@ -8,22 +8,20 @@ public class TestSensorEmulator : MonoBehaviour
     [SerializeField] private float accuracy = 0.5f; // Точность ±0.5%
     [SerializeField] private float hysteresis = 0.1f; // Гистерезис
     [SerializeField] private float noiseLevel = 0.01f; // Уровень шума
-    
+
     [Header("Калибровочные коэффициенты")]
     [SerializeField] private float gainError = 1.02f; // Ошибка усиления
     [SerializeField] private float offsetError = 0.05f; // Смещение нуля
-    
+
     [Header("Погрешность и гистерезис")]
     [SerializeField] private float baseErrorPercent = 0.5f;  // Базовая погрешность ±0.5%
     [SerializeField] private float hysteresisPercent = 0.3f; // Гистерезис ±0.3%
-    
+
 private float lastPressure = 0f;
     private bool isRising = true;
-    
-    // Новое поле: разрешение на генерацию шума
+
     private bool _isNoiseEnabled = true;
-    
-    // --- ПУБЛИЧНЫЕ МЕТОДЫ ---
+
 
     // Управление шумом извне (MainController будет включать его только при накачке)
     public void SetNoiseEnabled(bool enabled)
@@ -38,28 +36,28 @@ private float lastPressure = 0f;
         float baseError = referencePressure * (gainError - 1f) + offsetError;
         if (_isNoiseEnabled)
             baseError += Random.Range(-1f, 1f) * noiseLevel * Mathf.Abs(referencePressure);
-        
+
         float hysteresisOffset = 0f;
         if (!isForwardPass) // Обратный ход
         {
-            // На обратном ходу датчик "запаздывает" — показывает значение 
+            // На обратном ходу датчик "запаздывает" — показывает значение
             // как будто давление еще чуть выше/ниже
             hysteresisOffset = hysteresis / 100f * Mathf.Abs(referencePressure);
         }
-        
+
         // 3. ИТОГОВОЕ искажение
         float testReading = referencePressure + baseError + hysteresisOffset;
-        
+
         return testReading;
     }
-    
+
     // Метод для сброса гистерезиса
     public void ResetHysteresis()
     {
         lastPressure = 0f;
         isRising = true;
     }
-    
+
     // Метод для настройки характеристик датчика
     public void SetSensorCharacteristics(float newAccuracy, float newHysteresis, float newNoise)
     {
@@ -68,7 +66,7 @@ private float lastPressure = 0f;
         hysteresis = newHysteresis;
         noiseLevel = newNoise;
     }
-    
+
     // Метод для установки калибровочных ошибок
     public void SetCalibrationErrors(float gain, float offset)
     {

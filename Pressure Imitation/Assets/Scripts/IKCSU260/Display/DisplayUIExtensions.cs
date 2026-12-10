@@ -1,4 +1,4 @@
-﻿using TMPro;
+using TMPro;
 using UnityEngine;
 
 namespace IKCSU260.Display
@@ -27,7 +27,7 @@ namespace IKCSU260.Display
         public static void SetupStyle(this TextMeshProUGUI element, int fontSize, Color color, TextAlignmentOptions alignment)
         {
             if (element == null) return;
-        
+
             element.fontSize = fontSize;
             element.color = color;
             element.alignment = alignment;
@@ -36,12 +36,12 @@ namespace IKCSU260.Display
         /// <summary>
         /// Расширенная настройка для главного экрана (отступы, перенос слов).
         /// </summary>
-        public static void SetupMainScreenStyle(this TextMeshProUGUI element, 
-            float fontSize, 
-            FontStyles style, 
-            TextAlignmentOptions align, 
-            Vector4 margin, 
-            bool wordWrap, 
+        public static void SetupMainScreenStyle(this TextMeshProUGUI element,
+            float fontSize,
+            FontStyles style,
+            TextAlignmentOptions align,
+            Vector4 margin,
+            bool wordWrap,
             bool autoSize)
         {
             if (element == null) return;
@@ -56,7 +56,7 @@ namespace IKCSU260.Display
         }
 
         /// <summary>
-        /// Специфичная настройка якорей для индикатора (вынесена из Initialize).
+        /// Настройка якорей индикатора.
         /// </summary>
         public static void ConfigureCustomAnchors(this TextMeshProUGUI element)
         {

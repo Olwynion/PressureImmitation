@@ -34,7 +34,8 @@ public class IKSU_260 : MonoBehaviour, IInteractable
     private Bounds _visualBounds;
     private Camera _holdCamera;
     // Смещение центра в долях полуширины и полувысоты кадра.
-    private static readonly Vector2 HoldViewportOffset = new Vector2(-0.32f, -0.04f);
+    [SerializeField] private Vector2 holdViewportOffset = new Vector2(-0.32f, 0f);
+    [SerializeField, Range(0.75f, 0.95f)] private float holdViewportFill = 0.94f;
 
     public bool IsActive => isActive;
 
@@ -120,13 +121,13 @@ public class IKSU_260 : MonoBehaviour, IInteractable
         Quaternion targetRot = holdParent.rotation * Quaternion.Euler(holdEulerAngles);
         float distance = Mathf.Max(0.75f, holdLocalPosition.z);
         if (_holdCamera != null)
-            distance = Mathf.Max(distance, RequiredHoldDistance(_visualBounds, holdScale, Quaternion.Inverse(_holdCamera.transform.rotation) * targetRot, _holdCamera.fieldOfView, _holdCamera.aspect, 0.90f, HoldViewportOffset));
+            distance = Mathf.Max(distance, RequiredHoldDistance(_visualBounds, holdScale, Quaternion.Inverse(_holdCamera.transform.rotation) * targetRot, _holdCamera.fieldOfView, _holdCamera.aspect, holdViewportFill, holdViewportOffset));
         Vector3 targetPos = holdParent.position + holdParent.forward * distance;
         if (_holdCamera != null)
         {
             float halfHeight = distance * Mathf.Tan(_holdCamera.fieldOfView * Mathf.Deg2Rad * 0.5f);
-            targetPos += _holdCamera.transform.right * (HoldViewportOffset.x * halfHeight * _holdCamera.aspect)
-                + _holdCamera.transform.up * (HoldViewportOffset.y * halfHeight);
+            targetPos += _holdCamera.transform.right * (holdViewportOffset.x * halfHeight * _holdCamera.aspect)
+                + _holdCamera.transform.up * (holdViewportOffset.y * halfHeight);
         }
 
         Vector3 adjustedPos = targetPos - targetRot * Vector3.Scale(holdScale, _visualCenterLocal);

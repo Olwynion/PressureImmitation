@@ -210,7 +210,7 @@ namespace Laboratory
             // Фиксированная характеристика и гистерезис позволяют повторить учебный эксперимент.
             // Закрытие вентиля прерывает поверку, но не меняет состояние запертого датчика.
             if (Valves.SelectedOpen) CaptureSensorDirection();
-            float reading = LabFaultModel.Reading(definition, Session.Fault, value, _sensorBackward);
+            float reading = LabFaultModel.Reading(definition, Session.Fault, value, _sensorBackward, Time.time);
             return LabDefinition.Convert(reading, definition.Unit, "МПа");
         }
 

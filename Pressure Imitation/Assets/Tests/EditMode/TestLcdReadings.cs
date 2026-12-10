@@ -58,6 +58,45 @@ namespace Laboratory.Tests
             finally { Object.DestroyImmediate(root); }
         }
 
+        [Test]
+        public void RecordingFeedbackKeepsPoweredLcdReadingsVisible()
+        {
+            var root = new GameObject("LCD", typeof(RectTransform));
+            try
+            {
+                var presenter = root.AddComponent<IKSULcdPresentation>();
+                var ink = root.AddComponent<CanvasGroup>();
+                var boot = Text(root.transform);
+                var paper = new GameObject("Paper", typeof(RectTransform), typeof(Image));
+                paper.transform.SetParent(root.transform, false);
+                Set(presenter, "_ink", ink); Set(presenter, "_boot", boot);
+                Set(presenter, "_background", paper.GetComponent<Image>());
+                Set(presenter, "_statusFields", new TextMeshProUGUI[0]);
+                Set(presenter, "_powered", true); Set(presenter, "_power", 1f); Set(presenter, "_bootUntil", -1f);
+                presenter.Flash(.15f);
+                typeof(IKSULcdPresentation).GetMethod("LateUpdate", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(presenter, null);
+                Assert.AreEqual(1f, ink.alpha, "REC must not blank the powered display");
+                Assert.IsFalse(boot.enabled);
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+
+        [Test]
+        public void RecordingFeedbackKeepsLegacyDisplayVisible()
+        {
+            var root = new GameObject("Legacy LCD", typeof(RectTransform));
+            try
+            {
+                var display = root.AddComponent<DisplayManager>();
+                var text = Text(root.transform); text.text = "0,098 МПа";
+                typeof(DisplayManager).GetField("displayText", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(display, text);
+                display.FlashDisplay(.15f);
+                Assert.IsTrue(text.enabled);
+                Assert.AreEqual("0,098 МПа", text.text);
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+
         private static TextMeshProUGUI Text(Transform parent)
         {
             var go = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));

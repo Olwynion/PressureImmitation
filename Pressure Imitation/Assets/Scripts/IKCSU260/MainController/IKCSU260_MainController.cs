@@ -346,10 +346,11 @@ namespace IKCSU260.MainController
                 displayManager.DisplayText("Поверка ПД\nНЕТ СВЯЗИ\nПроверьте ПДЭ", false, false);
                 return;
             }
-            float reference = Laboratory.LabDefinition.Convert(pressureMeasurement.CurrentPressure, "МПа", data.refSensorUnit);
+            string displayUnit = menuSystem.Laboratory != null ? menuSystem.Laboratory.Definition.Unit : data.refSensorUnit;
+            float reference = Laboratory.LabDefinition.Convert(pressureMeasurement.CurrentPressure, "МПа", displayUnit);
             string format = "F" + menuSystem.GetSettings().precision;
             string text = (mechanical ? "Поверка МПД" : "Поверка ЭПД") + "\n" +
-                "Pэт: " + reference.ToString(format) + " " + data.refSensorUnit;
+                "Pэт: " + reference.ToString(format) + " " + displayUnit;
             if (!mechanical)
             {
                 float current = pressureMeasurement.CurrentCurrent;
@@ -1091,8 +1092,9 @@ namespace IKCSU260.MainController
             var data = menuSystem.GetCalibrationData();
             if (currentState != AppState.Measurement)
             {
-                float reference = pressureMeasurement.ConvertPressure(pressureMeasurement.CurrentPressure, pressureMeasurement.BaseUnit, data.refSensorUnit);
-                value = "Рэт: " + reference.ToString("F" + menuSystem.GetSettings().precision) + " " + data.refSensorUnit +
+                string displayUnit = menuSystem.Laboratory != null ? menuSystem.Laboratory.Definition.Unit : data.refSensorUnit;
+                float reference = pressureMeasurement.ConvertPressure(pressureMeasurement.CurrentPressure, pressureMeasurement.BaseUnit, displayUnit);
+                value = "Рэт: " + reference.ToString("F" + menuSystem.GetSettings().precision) + " " + displayUnit +
                     (pressureBridge == null ? "" : "\nI: " + pressureBridge.CurrentCurrent.ToString("F3") + " мА");
             }
             menuSystem.AddToArchive("Кадр измерений", value.Replace('\n', ' '), value);

@@ -180,14 +180,7 @@ namespace IKCSU260.Display
         public void FlashDisplay(float duration = 0.2f)
         {
             if (presentation != null) { presentation.Flash(duration); return; }
-            if (gameObject.activeInHierarchy) 
-                StartCoroutine(FlashRoutine(duration));
-        }
-
-        private IEnumerator FlashRoutine(float duration)
-        {
-            if (displayText != null) displayText.enabled = false;
-            yield return new WaitForSeconds(duration);
+            // Сохраняем показания и в резервном варианте дисплея.
             if (displayText != null) displayText.enabled = true;
         }
     }

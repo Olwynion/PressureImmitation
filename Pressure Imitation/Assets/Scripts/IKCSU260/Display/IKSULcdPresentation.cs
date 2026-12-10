@@ -20,7 +20,7 @@ namespace IKCSU260.Display
         [SerializeField] private TextMeshProUGUI[] _statusFields;
         private readonly string[] _lastStatus = new string[4];
         private bool _powered, _backlight = true, _dirty = true;
-        private float _power, _bootUntil, _flashUntil;
+        private float _power, _bootUntil;
         private Color _pixel = new Color32(38, 53, 45, 255);
         private Color _paper = new Color32(172, 189, 144, 255);
 
@@ -60,7 +60,8 @@ namespace IKCSU260.Display
         }
 
         public void SetBacklight(bool on) { _backlight = on; _dirty = true; }
-        public void Flash(float duration) { _flashUntil = Time.unscaledTime + Mathf.Max(0, duration); _dirty = true; }
+        // Запись кадра не должна гасить показания прибора.
+        public void Flash(float duration) { _dirty = true; }
 
         public void Present(string text, bool measurement, bool menu, Color ink)
         {
@@ -173,7 +174,7 @@ namespace IKCSU260.Display
             if (!Mathf.Approximately(power, _power)) { _power = power; _dirty = true; }
             bool boot = _powered && Time.unscaledTime < _bootUntil;
             if (_boot.enabled != boot) { _boot.enabled = boot; _dirty = true; }
-            float alpha = boot || Time.unscaledTime < _flashUntil ? 0f : _power;
+            float alpha = boot ? 0f : _power;
             if (!Mathf.Approximately(_ink.alpha, alpha)) { _ink.alpha = alpha; _dirty = true; }
             _boot.color = new Color(_pixel.r, _pixel.g, _pixel.b, _power);
             _background.color = Color.Lerp(new Color(0.55f, 0.60f, 0.48f), Color.white, _power * (_backlight ? 1f : 0.5f));

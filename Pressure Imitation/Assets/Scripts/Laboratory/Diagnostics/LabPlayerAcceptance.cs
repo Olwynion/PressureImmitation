@@ -123,24 +123,52 @@ namespace Laboratory.Diagnostics
             yield return new WaitForSecondsRealtime(0.2f);
             yield return new WaitForEndOfFrame();
             var camera = Camera.main;
-            if (camera == null) { ScreenCapture.CaptureScreenshot(Path.Combine(_output, name + ".png")); yield break; }
+            GameObject background = null;
+            if (camera == null)
+            {
+                background = new GameObject("Acceptance screenshot camera");
+                camera = background.AddComponent<Camera>();
+                camera.enabled = false;
+                camera.cullingMask = 0;
+                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.backgroundColor = new Color(.07f, .08f, .1f);
+            }
             var overlays = FindObjectsOfType<Canvas>().Where(c => c.renderMode == RenderMode.ScreenSpaceOverlay).ToArray();
+            var cameras = overlays.Select(c => c.worldCamera).ToArray();
+            var distances = overlays.Select(c => c.planeDistance).ToArray();
             var previous = camera.targetTexture;
-            var target = RenderTexture.GetTemporary(Screen.width, Screen.height, 24);
             var active = RenderTexture.active;
+            var target = RenderTexture.GetTemporary(Screen.width, Screen.height, 24);
             var texture = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
             try
             {
-                foreach (var canvas in overlays) { canvas.renderMode = RenderMode.ScreenSpaceCamera; canvas.worldCamera = camera; canvas.planeDistance = camera.nearClipPlane + .1f; }
-                Canvas.ForceUpdateCanvases(); camera.targetTexture = target; camera.Render(); RenderTexture.active = target;
-                texture.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0); texture.Apply();
+                foreach (var canvas in overlays)
+                {
+                    canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                    canvas.worldCamera = camera;
+                    canvas.planeDistance = camera.nearClipPlane + .1f;
+                }
+                Canvas.ForceUpdateCanvases();
+                camera.targetTexture = target;
+                camera.Render();
+                RenderTexture.active = target;
+                texture.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0);
+                texture.Apply();
                 File.WriteAllBytes(Path.Combine(_output, name + ".png"), texture.EncodeToPNG());
             }
             finally
             {
-                camera.targetTexture = previous; RenderTexture.active = active;
-                foreach (var canvas in overlays) { canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.worldCamera = null; }
-                RenderTexture.ReleaseTemporary(target); Destroy(texture);
+                camera.targetTexture = previous;
+                RenderTexture.active = active;
+                for (int i = 0; i < overlays.Length; i++)
+                {
+                    overlays[i].renderMode = RenderMode.ScreenSpaceOverlay;
+                    overlays[i].worldCamera = cameras[i];
+                    overlays[i].planeDistance = distances[i];
+                }
+                RenderTexture.ReleaseTemporary(target);
+                Destroy(texture);
+                if (background != null) Destroy(background);
             }
             yield return new WaitForSecondsRealtime(0.15f);
         }
@@ -229,6 +257,16 @@ namespace Laboratory.Diagnostics
             if (!_iksu.IsActive) _iksu.Interact(_player.transform);
             if (!_main.IsPowered) Hardware("powerButton");
             Hardware("escapeButton");
+            SelectMenuItem("setup");
+            yield return null;
+            var lcd = FindObjectOfType<IKCSU260.Display.IKSULcdPresentation>(true);
+            var rows = (TextMeshProUGUI[])typeof(IKCSU260.Display.IKSULcdPresentation).GetField("_rows", Private).GetValue(lcd);
+            var bands = (Image[])typeof(IKCSU260.Display.IKSULcdPresentation).GetField("_selection", Private).GetValue(lcd);
+            Check(rows[4].enabled && rows[4].text == "Настройки" && bands[4].enabled,
+                "Scrolled last menu item has its visible label and selection");
+            Check(bands[4].transform.GetSiblingIndex() < rows[4].transform.GetSiblingIndex(),
+                "Scrolled selection is rendered behind the label");
+            yield return Screenshot("iksu-last-menu-item");
             SelectMenuItem("archive"); Hardware("enterButton");
             CollectionAssertArchive();
             SelectMenuItem("ArchivePeriod"); Hardware("enterButton");

@@ -54,6 +54,15 @@ namespace Laboratory.Tests
                 Assert.AreEqual(5, rows.Length); Assert.IsTrue(rows[4].enabled);
                 Assert.AreEqual("Архив", rows[4].text);
                 Assert.Greater(rows[4].rectTransform.anchorMin.y, .10f);
+                bands = (Image[])typeof(IKSULcdPresentation).GetField("_selection", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(presenter);
+                for (int i = 0; i < rows.Length; i++)
+                    Assert.Less(bands[i].transform.GetSiblingIndex(), rows[i].transform.GetSiblingIndex(),
+                        "Selection background must be drawn behind its label: " + i);
+                presenter.Present("Меню\nЭмуляция\nСимуляция\nПоверка ПД\nАрхив\n>Настройки", false, true, Color.black);
+                Assert.AreEqual("Настройки", rows[4].text);
+                Assert.IsTrue(rows[4].enabled && bands[4].enabled);
+                Assert.AreNotEqual(bands[4].color, rows[4].color);
+
             }
             finally { Object.DestroyImmediate(root); }
         }

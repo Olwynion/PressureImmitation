@@ -41,6 +41,13 @@ namespace IKCSU260.Display
                     _selection[i] = Instantiate(_selection[previous - 1], _selection[previous - 1].transform.parent);
                 }
             }
+            for (int i = 0; i < _rows.Length; i++)
+            {
+                var row = _rows[i].transform;
+                var band = _selection[i].transform;
+                if (band.parent == row.parent && band.GetSiblingIndex() > row.GetSiblingIndex())
+                    band.SetSiblingIndex(row.GetSiblingIndex());
+            }
             foreach (var field in _statusFields)
             {
                 field.fontSize = 48;

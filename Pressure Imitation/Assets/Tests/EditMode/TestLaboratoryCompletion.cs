@@ -71,6 +71,32 @@ public class TestLaboratoryCompletion
         Assert.AreEqual(1, s.RejectedActions);
     }
 
+    [TestCase(LabKind.Manometer75)]
+    [TestCase(LabKind.Pressure76)]
+    [TestCase(LabKind.Vacuum77)]
+    public void DemoSkip_PreservesRecordedPointsAndRequiresSafeShutdown(LabKind kind)
+    {
+        var s = new LabSession(LabDefinition.Get(kind));
+        s.SetConnections(true, true, true, true, true);
+        s.Prepare(); s.Observe(s.Definition.TrialPressure, 1); s.Observe(0, 1); s.Begin();
+        float target = s.Target; s.Observe(target, 1);
+        Assert.IsTrue(s.Record(target, target));
+        var before = s.ExportCsv();
+        Assert.IsTrue(LabTestControls.SkipToCompletion(s));
+        Assert.IsTrue(s.CanFinish); Assert.IsFalse(s.Complete);
+        Assert.IsFalse(s.FinalConclusionReady); Assert.IsFalse(s.ZeroChecked);
+        Assert.IsFalse(s.FinishShutdown(.1f, .1f, true));
+        Assert.IsFalse(LabTestControls.SkipToCompletion(s));
+        StringAssert.Contains("Демонстрационный пропуск", s.CancellationReason);
+        var restored = LabSession.Restore(s.Capture());
+        Assert.AreEqual(s.ExportCsv(), restored.ExportCsv());
+        Assert.IsTrue(restored.CheckFinalZero(0, 0, 0, true));
+        restored.SetConnections(false, false, false, true, false);
+        restored.SetStudentInfo("Коломеец Андрей", "2-43М", "");
+        Assert.IsTrue(restored.FinishShutdown(0, 0, false));
+        Assert.IsFalse(restored.FinalConclusionReady);
+    }
+
     [Test]
     public void AbortedRun_CanBeSafelyDisconnectedButRemainsIncompleteInPrint()
     {

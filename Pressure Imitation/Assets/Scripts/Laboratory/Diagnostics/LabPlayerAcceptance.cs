@@ -190,6 +190,11 @@ namespace Laboratory.Diagnostics
             _player = FindObjectOfType<PlayerController>();
             _iksu = FindObjectsOfType<IKSU_260>(true).First(i => i.name == "ИКСУ-260");
             Check(_wb != null && _wb.Ports != null, "Laboratory and physical ports install in Player");
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "--sensor-inspection-only") >= 0)
+            {
+                yield return CheckSensorHousingsAndConnectionStages();
+                yield break;
+            }
             Check(_wb.SetTestPressure(), "Hidden pressure command works in an ordinary Player launch");
             if (LabTestControls.Enabled)
             {
@@ -216,6 +221,24 @@ namespace Laboratory.Diagnostics
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "--hint-layout-only") >= 0)
             {
                 Stage("Held instrument and pump hint layout checked");
+                yield break;
+            }
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "--connection-layout-only") >= 0)
+            {
+                _wb.Select(LabKind.Pressure76); _wb.SetJournalOpen(false);
+                _iksu.StopInteraction();
+                yield return new WaitForSecondsRealtime(1);
+                Port(LabPortKind.Pump).Interact(_player.transform);
+                yield return Screenshot("connection-table");
+                _iksu.Interact(_player.transform);
+                yield return new WaitForSecondsRealtime(1);
+                yield return Screenshot("connection-held");
+                foreach (var port in _wb.Ports.Ports)
+                {
+                    if (!port.gameObject.activeInHierarchy || !port.CanBeSeenFrom(Camera.main.transform.position)) continue;
+                    var marker = port.GetComponentInChildren<MeshRenderer>();
+                    Check(marker.enabled, "Unoccluded connector marker is visible: " + port.Title);
+                }
                 yield break;
             }
             yield return CheckDeviceFeatures();
@@ -250,6 +273,56 @@ namespace Laboratory.Diagnostics
             Check(_wb.Session.Mode == nextMode && _wb.Session.Phase == LabPhase.Preparation, "Mode button starts a fresh session after safe shutdown");
             Check(FindObjectsOfType<Transform>().All(t => t.GetComponents<Component>().All(c => c != null)), "No missing scripts in loaded scene");
             Check(_errors.Count == 0, "No runtime errors or exceptions");
+        }
+
+        private IEnumerator CheckSensorHousingsAndConnectionStages()
+        {
+            Stage("Sensor housings and stage-specific connection guidance");
+            _wb.Select(LabKind.Pressure76); _wb.SelectMode(LabMode.Learning); _wb.SetJournalOpen(false);
+            var inspection = FindObjectOfType<ThreeD.InstrumentInspection>();
+            var targets = (ThreeD.InstrumentInspection.Target[])typeof(ThreeD.InstrumentInspection).GetField("_targets", Private).GetValue(inspection);
+            foreach (string name in new[] { "PD2 Details", "PD3 Details" })
+            {
+                var target = targets.First(t => t.Root != null && t.Root.name == name);
+                inspection.BeginInspection(target);
+                yield return new WaitForSecondsRealtime(1.2f);
+                Check(_wb.IsInspectingInstrument && !_wb.Ports.MarkersVisible, "Inspection hides connector guidance: " + name);
+                var guide = (GameObject)typeof(LabWorkbench).GetField("_learningCard", Private).GetValue(_wb);
+                Check(!guide.activeInHierarchy, "Inspection hides the laboratory instruction card");
+                yield return Screenshot(name + "-inspection");
+                inspection.EndInspection();
+                foreach (float angle in new[] { 0f, -25f, 25f })
+                {
+                    var close = new ThreeD.InstrumentInspection.Target
+                    {
+                        Root = target.Root, LocalCenter = target.LocalCenter, LocalUp = target.LocalUp,
+                        LocalNormal = Quaternion.AngleAxis(angle, target.LocalUp) * target.LocalNormal,
+                        Distance = 2.05f, HitRadius = target.HitRadius
+                    };
+                    inspection.BeginInspection(close);
+                    yield return new WaitForSecondsRealtime(1.2f);
+                    Check(_wb.Ports.Ports.Where(p => p.gameObject.activeInHierarchy).All(p => !p.GetComponentInChildren<MeshRenderer>().enabled),
+                        "No connector rings during close sensor inspection");
+                    yield return Screenshot(name + "-close-" + angle);
+                    inspection.EndInspection();
+                }
+            }
+            _wb.ConfigureConnections(true, true, true, true, true, true);
+            Check(_wb.Session.Prepare(), "Trial starts after complete assembly");
+            yield return new WaitForSecondsRealtime(.4f);
+            Check(!_wb.Ports.MarkersVisible, "Trial phase hides connection guidance");
+            Check(!_wb.LearningNextAction.Contains("Голубые метки"), "Trial instruction contains no assembly help");
+            yield return Screenshot("trial-no-connection-hints");
+            _wb.Session.Cancel();
+            Check(!_wb.Ports.MarkersVisible, "Completion waits for zero check before showing disconnection targets");
+            Check(_wb.Session.CheckFinalZero(0, 0, 0, true), "Final zero state accepted for guidance check");
+            _wb.Valves.SetSelectedOpen(false);
+            yield return new WaitForSecondsRealtime(.4f);
+            Check(_wb.Ports.MarkersVisible && _wb.Ports.IsRelevant(Port(LabPortKind.Sensor)), "Safe disconnection exposes the current line only");
+            yield return Screenshot("safe-disconnection-hints");
+            _wb.ConfigureConnections(false, false, false, true, false, true);
+            yield return new WaitForSecondsRealtime(.4f);
+            Check(!_wb.Ports.MarkersVisible, "Disconnected apparatus hides connector guidance again");
         }
 
         private IEnumerator CheckDeviceFeatures()
@@ -494,6 +567,8 @@ namespace Laboratory.Diagnostics
             Check(!_menu.LaboratorySettingsMatch(), "No automatic IKSU configuration");
             if (mode == LabMode.Learning)
             {
+                Check(_wb.Ports.IsNextStep(Port(LabPortKind.Pump)) && _wb.Ports.IsNextStep(Port(LabPortKind.Collector)),
+                    "Learning highlights both ends of the first required connection");
                 Port(LabPortKind.Pump).Interact(_player.transform);
                 Check(Port(LabPortKind.Collector).IsSuggested, "Correct collector socket is highlighted for the hose");
                 yield return Screenshot(_wb.Session.Definition.Number + "-connection-destination");
@@ -501,6 +576,7 @@ namespace Laboratory.Diagnostics
             }
             if (mode == LabMode.Assessment)
             {
+                Check(_wb.Ports.Ports.All(p => !_wb.Ports.IsNextStep(p)), "Assessment does not reveal the correct wiring pair");
                 _wb.SetJournalOpen(true);
                 var controls = (List<Button>)typeof(LabWorkbench).GetField("_controls", Private).GetValue(_wb);
                 foreach (int index in new[] { 0, 1, 2, 4, 12, 13 }) Check(!controls[index].interactable, "Assessment shortcut disabled: " + index);

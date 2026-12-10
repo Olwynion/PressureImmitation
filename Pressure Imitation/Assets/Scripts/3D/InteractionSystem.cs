@@ -21,6 +21,11 @@ public class InteractionSystem : MonoBehaviour
     private float _refreshTimer;
     private readonly RaycastHit[] _pickHits = new RaycastHit[64];
     private ThreeD.PumpReliefControl _pumpRelief;
+    private Laboratory.LabConnectionPorts _connectionPorts;
+    private Ray _aimRay;
+    public void RegisterConnectionPorts(Laboratory.LabConnectionPorts ports) => _connectionPorts = ports;
+    public bool TryCancelConnectionSelection() => _connectionPorts != null &&
+        (_connectionPorts.LastCancelFrame == Time.frameCount || _connectionPorts.CancelSelection());
     public void RegisterPumpRelief(ThreeD.PumpReliefControl control) => _pumpRelief = control;
     public int LastReliefExitFrame { get; private set; } = -1;
     private IInteractable currentInteractable;
@@ -71,6 +76,23 @@ public class InteractionSystem : MonoBehaviour
         _refreshTimer -= Time.deltaTime;
         if (_refreshTimer <= 0f) { RefreshPrompt(); _refreshTimer = 0.1f; }
         HandlePromptFade();
+        if (hintPanel != null)
+        {
+            string connection = "";
+            if (_connectionPorts != null && _connectionPorts.MarkersVisible)
+            {
+                if (currentInteractable is Laboratory.LabConnectionPort port)
+                    connection = FormatPrompt(port.GetInteractionPrompt(), port.GetInteractionKey());
+                else
+                {
+                    var distant = playerCam != null ? _connectionPorts.ResolvePort(_aimRay, 35f) : null;
+                    if (distant != null && Vector3.Distance(_aimRay.origin, distant.transform.position) > Laboratory.LabConnectionPorts.InteractionDistance)
+                        connection = "Подойдите ближе: " + distant.Title;
+                    else if (_connectionPorts.Pending != null) connection = _connectionPorts.Status;
+                }
+            }
+            hintPanel.SetConnection(connection);
+        }
 
         KeyCode currentKey = SettingsManager.interactKey;
         if (currentInteractable != null)
@@ -178,6 +200,7 @@ public class InteractionSystem : MonoBehaviour
         Ray ray = Cursor.lockState == CursorLockMode.Locked
             ? playerCam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0))
             : playerCam.ScreenPointToRay(Input.mousePosition);
+        _aimRay = ray;
         IInteractable target = ResolveInteractionTarget(ray);
         if (target != null)
         {
@@ -223,7 +246,7 @@ public class InteractionSystem : MonoBehaviour
 
     public IInteractable ResolveInteractionTarget(Ray ray)
     {
-        float range = Mathf.Max(interactionRange, 5.5f);
+        float range = Mathf.Max(interactionRange, _connectionPorts != null ? Laboratory.LabConnectionPorts.InteractionDistance : 5.5f);
         if (_pumpRelief != null && _pumpRelief.Pump.IsActive)
             range = Mathf.Max(range, Vector3.Distance(ray.origin, _pumpRelief.transform.position) + 0.5f);
         int count = Physics.RaycastNonAlloc(ray, _pickHits, range, interactableLayer, QueryTriggerInteraction.Ignore);
@@ -233,18 +256,34 @@ public class InteractionSystem : MonoBehaviour
             if (nearest < 0 || _pickHits[i].distance < _pickHits[nearest].distance) nearest = i;
             if (_pickHits[i].collider.TryGetComponent<ThreeD.PumpReliefControl>(out _)) relief = i;
         }
-        if (nearest < 0) return null;
+        if (nearest < 0) return _connectionPorts != null ? _connectionPorts.ResolvePort(ray, range) : null;
         if (relief >= 0)
         {
             var control = _pickHits[relief].collider.GetComponent<ThreeD.PumpReliefControl>();
             // Пропускаем лишь общий коллайдер этой же помпы; посторонние предметы перекрывают клапан.
             if (nearest == relief || _pickHits[nearest].collider.transform == control.Pump.transform)
+            {
+                var socket = _connectionPorts != null ? _connectionPorts.ResolvePort(ray, range) : null;
+                if (socket != null && socket.transform.GetComponentInParent<PumpController>() == control.Pump &&
+                    AimOffset(ray, socket.transform.position) < AimOffset(ray, control.transform.position))
+                    return socket;
                 return control;
+            }
         }
-        if (_pickHits[nearest].distance > interactionRange) return null;
         var collider = _pickHits[nearest].collider;
-        if (collider.TryGetComponent<ValveController>(out var valve) && valve.IsLaboratoryBranch) return valve;
+        if (_pickHits[nearest].distance <= interactionRange && collider.TryGetComponent<ValveController>(out var valve) && valve.IsLaboratoryBranch)
+            return valve;
+        var port = _connectionPorts != null ? _connectionPorts.ResolvePort(ray, range) : null;
+        if (port != null) return port;
+        if (_pickHits[nearest].distance > interactionRange) return null;
+        if (collider.GetComponent<Laboratory.LabConnectionPort>() != null) return null;
         return collider.GetComponent<IInteractable>();
+    }
+
+    private static float AimOffset(Ray ray, Vector3 point)
+    {
+        var delta = point - ray.origin;
+        return Vector3.Cross(delta, ray.direction.normalized).magnitude / Mathf.Max(.001f, Vector3.Dot(delta, ray.direction.normalized));
     }
 
     private static bool IsOwnedPumpControl(IInteractable target, IInteractable active)

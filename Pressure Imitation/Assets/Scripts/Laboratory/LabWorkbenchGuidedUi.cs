@@ -49,7 +49,7 @@ namespace Laboratory
                 if (!string.IsNullOrWhiteSpace(_notice)) Session.LogAction(_notice);
             }
             _toast.text = _notice;
-            _toast.enabled = !IsJournalOpen && Time.timeScale > 0 && Time.unscaledTime < _noticeUntil && !string.IsNullOrWhiteSpace(_notice);
+            _toast.enabled = (Ports == null || Ports.Pending == null) && !IsJournalOpen && !IsInspectingInstrument && Time.timeScale > 0 && Time.unscaledTime < _noticeUntil && !string.IsNullOrWhiteSpace(_notice);
             _toastBox.SetActive(_toast.enabled);
             var size = ((RectTransform)_canvas.transform).rect.size;
             var rect = (RectTransform)_statusPanel.transform;

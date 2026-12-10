@@ -10,7 +10,7 @@ namespace ThreeD
         [SerializeField] private TextMeshProUGUI _text;
         [SerializeField] private CanvasGroup _group;
         private RectTransform _canvas;
-        private string _primary = "", _inspection = "";
+        private string _primary = "", _inspection = "", _connection = "";
         private bool _exclusive, _dirty = true;
         private float _width;
 
@@ -27,6 +27,14 @@ namespace ThreeD
             text = text ?? "";
             if (_primary == text) return;
             _primary = text;
+            _dirty = true;
+        }
+
+        public void SetConnection(string text)
+        {
+            text = text ?? "";
+            if (_connection == text) return;
+            _connection = text;
             _dirty = true;
         }
 
@@ -48,7 +56,7 @@ namespace ThreeD
             if (!Mathf.Approximately(width, _width)) { _width = width; _dirty = true; }
             if (_dirty)
             {
-                string primary = _exclusive ? "" : _primary;
+                string primary = _exclusive ? "" : !string.IsNullOrEmpty(_connection) ? _connection : _primary;
                 string combined = string.IsNullOrEmpty(primary) ? _inspection :
                     string.IsNullOrEmpty(_inspection) ? primary : primary + "\n" + _inspection;
                 // Один общий блок; клавиши выделяются одинаково для обоих действий.
@@ -62,7 +70,7 @@ namespace ThreeD
                 _dirty = false;
             }
             bool visible = Time.timeScale > 0f &&
-                ((!_exclusive && !string.IsNullOrEmpty(_primary)) || !string.IsNullOrEmpty(_inspection));
+                ((!_exclusive && (!string.IsNullOrEmpty(_primary) || !string.IsNullOrEmpty(_connection))) || !string.IsNullOrEmpty(_inspection));
             if (Time.timeScale == 0f) _group.alpha = 0f;
             else _group.alpha = Mathf.MoveTowards(_group.alpha, visible ? 1f : 0f, Time.unscaledDeltaTime * 8f);
         }

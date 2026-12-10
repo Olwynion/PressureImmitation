@@ -4,6 +4,13 @@ namespace Laboratory
     {
         public static bool Enabled => true;
 
+        public static bool SkipToCompletion(LabSession session)
+        {
+            if (!Enabled || session == null || session.CanFinish || session.ShutdownCompleted) return false;
+            session.Cancel("Демонстрационный пропуск оставшейся части работы");
+            return true;
+        }
+
         public static bool TryGetPressure(LabSession session, out float pressureMpa)
         {
             pressureMpa = 0;

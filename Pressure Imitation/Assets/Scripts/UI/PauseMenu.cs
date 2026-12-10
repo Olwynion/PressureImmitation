@@ -53,6 +53,7 @@ public class PauseMenu : MonoBehaviour
         {
             if (_interactionSystem != null)
             {
+                if (_interactionSystem.TryCancelConnectionSelection()) return;
                 if (_interactionSystem.LastReliefExitFrame == Time.frameCount || Laboratory.LabWorkbench.LastReadingExitFrame == Time.frameCount) return;
                 if (_interactionSystem.GetActiveInteractable() is ThreeD.PumpReliefControl relief)
                 {

@@ -16777,6 +16777,8 @@ MonoBehaviour:
   holdEulerAngles: {x: 0, y: 0, z: 270}
   holdScale: {x: 0.1333, y: 0.0507, z: 0.1333}
   grabLerpSpeed: 12
+  holdViewportOffset: {x: -0.32, y: 0}
+  holdViewportFill: 0.94
 --- !u!1 &833254721
 GameObject:
   m_ObjectHideFlags: 0
@@ -47223,6 +47225,8 @@ MonoBehaviour:
   holdEulerAngles: {x: 0, y: 270, z: 0}
   holdScale: {x: 0.3608, y: 0.3608, z: 0.3608}
   grabLerpSpeed: 12
+  holdViewportOffset: {x: -0.32, y: 0}
+  holdViewportFill: 0.94
 --- !u!65 &919132148210059673
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -56716,7 +56720,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5712662596365035483}
-  m_Mesh: {fileID: 4300000, guid: a5afe27741a55604fb72345335d8ee54, type: 2}
+  m_Mesh: {fileID: -5637905907667282786, guid: 4ea295c7e9f679749b35acea163fef6b, type: 3}
 --- !u!114 &4211416563204525188
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -57405,7 +57409,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8434578243257312831}
-  m_Mesh: {fileID: 4300000, guid: 2178df239eaf76740a0195276a0614ac, type: 2}
+  m_Mesh: {fileID: 2745745307780242886, guid: 4ea295c7e9f679749b35acea163fef6b, type: 3}
 --- !u!1 &4459977158329867357
 GameObject:
   m_ObjectHideFlags: 0

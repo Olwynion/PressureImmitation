@@ -16,6 +16,7 @@ namespace Laboratory
     {
         private MenuSystem _menu;
         private MainController _main;
+        private ThreeD.InstrumentInspection _inspection;
         private PressureController _pressure;
         private ThreeD.AnalogGaugeVisual _gauge;
         private ThreeD.PressureReadout[] _readouts;
@@ -23,6 +24,7 @@ namespace Laboratory
         private LabConnectionVisuals _connections;
         public LabValveBank Valves { get; private set; }
         public LabConnectionPorts Ports { get; private set; }
+        public TMP_FontAsset InterfaceFont => _font;
         public bool CanDisconnectPressureLine => Mathf.Abs(_pressure.GetPressureInMPa()) <= LabSession.DepressurizedToleranceMpa &&
             Mathf.Abs(Valves.SelectedPressure) <= LabSession.DepressurizedToleranceMpa;
         public bool IsIksuPowered => _main != null && _main.IsPowered;
@@ -44,6 +46,7 @@ namespace Laboratory
         private readonly List<Button> _labButtons = new List<Button>();
         private readonly List<Button> _faultButtons = new List<Button>();
         private readonly List<Button> _modeButtons = new List<Button>();
+        public bool IsInspectingInstrument => _inspection != null && _inspection.IsInspecting;
         public bool IsAssessment => Session.Mode == LabMode.Assessment;
         private Vector2 _layoutSize;
         private TMP_InputField _manual;
@@ -76,6 +79,7 @@ namespace Laboratory
             _menu = menu;
             menu.AttachWorkbench(this);
             _main = FindObjectOfType<MainController>(true);
+            _inspection = FindObjectOfType<ThreeD.InstrumentInspection>(true);
             _pressure = FindObjectOfType<PressureController>();
             _gauge = FindObjectOfType<ThreeD.AnalogGaugeVisual>();
             _readouts = FindObjectsOfType<ThreeD.PressureReadout>();
@@ -158,6 +162,7 @@ namespace Laboratory
             {
                 if (Input.GetKeyDown(KeyCode.P)) SetTestPressure();
                 if (Input.GetKeyDown(KeyCode.H)) SkipTestHold();
+                if (Input.GetKeyDown(KeyCode.End)) SkipToCompletion();
             }
             if (Time.timeScale > 0f && Input.GetKeyDown(KeyCode.J) && (_manual == null || !_manual.isFocused) && !ReadingEntryActive && (_completion == null || !_completion.IsEditing)) SetJournalOpen(!IsJournalOpen);
             if (IsJournalOpen && Input.GetKeyDown(KeyCode.Escape)) SetJournalOpen(false);
@@ -199,6 +204,17 @@ namespace Laboratory
             Session.LogAction("Тестовый пропуск непрерывной выдержки 5 минут");
             RefreshUi();
             return Session.Phase == LabPhase.Backward;
+        }
+
+        public bool SkipToCompletion()
+        {
+            if (!LabTestControls.SkipToCompletion(Session)) return false;
+            _main.StopCalibration();
+            if (Ports != null) Ports.ResetSelection();
+            _notice = "Переход к завершению: сбросьте давление, проверьте ноль и отключите приборы";
+            SaveProgress();
+            RefreshUi();
+            return true;
         }
 
         public float SensorReadingMpa(float physicalMpa)
@@ -509,14 +525,14 @@ namespace Laboratory
             var d = Session.Definition;
             string phase = PhaseText();
             RefreshStatusPanel();
-            _learningCard.SetActive((Session.Mode == LabMode.Learning || Session.CanFinish) && Time.timeScale > 0f && !IsJournalOpen);
+            _learningCard.SetActive((Session.Mode == LabMode.Learning || Session.CanFinish) && Time.timeScale > 0f && !IsJournalOpen && !IsInspectingInstrument);
             string next = LabGuidance.Live(Session, _menu.GetCalibrationData(), _main.IsPowered,
                 _pressure.GetPressureInMPa(), Valves.SelectedPressure, HasManualReading);
             if (!IsAssessment && !Session.DirectionViolated &&
                 (Session.Phase == LabPhase.Forward || Session.Phase == LabPhase.Backward) &&
                 _main.GetCurrentState() != MainController.AppState.CalibrationProcess)
                 next = "Для записи точки вернитесь на ИКСУ в «Поверка ПД»; повторная настройка не нужна. " + next;
-            if (!IsAssessment && Ports != null && Ports.Pending != null)
+            if (!IsAssessment && Ports != null && Ports.MarkersVisible && Ports.Pending != null)
             {
                 string pair = Ports.Pending.Kind switch
                 {
@@ -527,8 +543,12 @@ namespace Laboratory
                     LabPortKind.Sensor => "измерительный вход тока ИКСУ",
                     _ => "токовый выход выбранного датчика"
                 };
-                next = "Выбран разъём «" + Ports.Pending.Title + "». Выберите " + pair + ". [Esc] — отменить выбор.";
+                next = "Выбран разъём «" + Ports.Pending.Title + "». Наведитесь на голубую метку: " + pair + ", нажмите [" + SettingsManager.interactKey + "]. [Esc] — отмена.";
             }
+            if (!IsAssessment && Ports != null && Ports.MarkersVisible && Ports.Pending == null &&
+                LabConnectionStage.Action(Session, CanDisconnectPressureLine) == LabConnectionAction.Assemble &&
+                (!Session.PneumaticConnected || !Session.ReferenceConnected || !Session.Definition.Mechanical && !Session.SignalConnected))
+                next += " Голубые метки — два конца соединения. Наведитесь на первый, нажмите [" + SettingsManager.interactKey + "], затем выберите второй той же клавишей.";
             if (Session.CanFinish && !Session.ShutdownCompleted)
             {
                 int step = !CanDisconnectPressureLine ? 1 : !Session.ZeroChecked ? 2 : Session.ValveOpen ? 3 :

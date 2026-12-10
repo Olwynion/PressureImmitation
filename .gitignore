@@ -28,3 +28,6 @@ Recordings/
 
 # Office lock files
 ~$*
+
+# Local Word documents
+*.[dD][oO][cC][xX]
